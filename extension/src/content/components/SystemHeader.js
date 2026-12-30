@@ -155,7 +155,7 @@ export class SystemHeader {
                 <div class="title"></div>
             </div>
             <div class="actions"><button class="info-btn" id="btn-info" type="button" aria-label="Open information window" title="Information">[i]</button>
-            <button class="support-btn" title="Donate Mana (Support System Architect)" id="btn-support">
+            <button class="support-btn" type="button" title="Open extension popup" aria-label="Open extension popup" id="btn-support">
                 <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M12 2L4 10l8 12 8-12-8-8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                     <path d="M4 10h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -184,8 +184,20 @@ export class SystemHeader {
         }
         this.grip = this.shadowRoot.querySelector('.title-container');
 
-        this.shadowRoot.getElementById('btn-support').onclick = () => {
-            chrome.runtime.sendMessage({ type: 'OPEN_POPUP' });
+        const popupButton = this.shadowRoot.getElementById('btn-support');
+        popupButton.onclick = async () => {
+            if (popupButton.disabled) return;
+            popupButton.disabled = true;
+            popupButton.title = 'Open extension popup';
+            try {
+                const result = await chrome.runtime.sendMessage({ type: 'OPEN_POPUP' });
+                if (!result?.ok) throw new Error('Popup unavailable');
+            } catch (error) {
+                popupButton.title = 'Popup unavailable — use the extension icon in the toolbar';
+                console.warn('Hunter System: could not open extension popup', error);
+            } finally {
+                popupButton.disabled = false;
+            }
         };
     }
 }

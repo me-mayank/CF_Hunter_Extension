@@ -33,6 +33,35 @@ async function claimNotification({ handle, id, phase }) {
     });
 }
 
+// Prefer the same toolbar popup as clicking the extension icon. Older
+// Chromium versions and some browser/window configurations cannot open it
+// programmatically; in those cases show the exact same page in a popup window.
+async function openExtensionPopup(sender) {
+    if (typeof chrome.action?.openPopup === 'function') {
+        try {
+            const windowId = sender.tab?.windowId;
+            await chrome.action.openPopup(Number.isInteger(windowId) ? { windowId } : {});
+            return { ok: true, mode: 'toolbar' };
+        } catch {
+            // The same extension popup is available as a standalone window.
+        }
+    }
+    try {
+        const popupPath = chrome.runtime.getManifest().action.default_popup;
+        await chrome.windows.create({
+            url: chrome.runtime.getURL(popupPath),
+            type: 'popup',
+            width: 340,
+            height: 570,
+            focused: true
+        });
+        return { ok: true, mode: 'window' };
+    } catch (error) {
+        console.warn('Hunter System: could not open extension popup', error);
+        return { ok: false, reason: 'POPUP_UNAVAILABLE' };
+    }
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.type === 'CLAIM_NOTIFICATION') {
         claimNotification(request).then(sendResponse, () => sendResponse(false));
@@ -62,14 +91,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
 
     if (request.type === 'OPEN_POPUP') {
-        const popupUrl = chrome.runtime.getURL('src/popup/popup.html');
-        chrome.windows.create({
-            url: popupUrl,
-            type: 'popup',
-            width: 320,
-            height: 450,
-            focused: true
-        });
+        openExtensionPopup(sender).then(sendResponse);
         return true;
     }
 

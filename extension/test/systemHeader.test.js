@@ -54,3 +54,26 @@ test('header actions use the legible violet foreground while decorative markers 
     expect(shadowRoot.innerHTML).toMatch(/\.system-icon\s*\{[^}]*background: var\(--sys-frame-primary\)/);
     expect(shadowRoot.innerHTML).toMatch(/\.control-node\s*\{[^}]*background: var\(--sys-frame-secondary\)/);
 });
+
+test('the main header diamond opens the extension popup, not a direct donation link', async () => {
+    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => ({ ok: true, mode: 'toolbar' })) } };
+    const { shadowRoot } = new SystemHeader('THREAT ANALYSIS');
+    expect(shadowRoot.innerHTML).toContain('title="Open extension popup" aria-label="Open extension popup"');
+    const diamond = shadowRoot.getElementById('btn-support');
+    await diamond.onclick();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_POPUP' });
+    expect(diamond.disabled).toBe(false);
+    expect(diamond.title).toBe('Open extension popup');
+});
+
+test('the diamond never stays disabled if opening the extension popup fails', async () => {
+    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => ({ ok: false })) } };
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+        const { shadowRoot } = new SystemHeader('THREAT ANALYSIS');
+        const diamond = shadowRoot.getElementById('btn-support');
+        await diamond.onclick();
+        expect(diamond.disabled).toBe(false);
+        expect(diamond.title).toContain('use the extension icon');
+    } finally { warn.mockRestore(); }
+});
