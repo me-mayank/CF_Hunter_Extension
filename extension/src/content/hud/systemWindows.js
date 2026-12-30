@@ -112,7 +112,8 @@ function makeWindow({ title, onClosed, info = false }) {
                 width:100%; min-height:44px; padding:10px 14px;
                 background:transparent; border:0; border-radius:0;
                 color:var(--sys-text);
-                font:700 13px/1.4 var(--sys-font-primary); letter-spacing:1.4px;
+                /* Match the HUD action/label font instead of the title font. */
+                font:400 15px/1.4 var(--sys-font-secondary); letter-spacing:1px;
                 text-shadow:0 0 8px var(--sys-glow-subtle);
                 cursor:pointer; text-align:center; overflow-wrap:anywhere;
             }

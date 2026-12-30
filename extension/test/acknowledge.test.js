@@ -150,7 +150,9 @@ test('information and reward acknowledgement use the same angular SYSTEM control
     for (const projection of [info, xp]) {
         const html = projection.panel.children[0].shadowRoot.innerHTML;
         const buttonStyles = html.slice(html.indexOf('            .acknowledge {'), html.indexOf('            .glitching {'));
-        expect(buttonStyles).toContain('font:700 13px/1.4 var(--sys-font-primary)');
+        expect(buttonStyles).toContain('font:400 15px/1.4 var(--sys-font-secondary)');
+        expect(buttonStyles).toContain('letter-spacing:1px');
+        expect(buttonStyles).not.toContain('var(--sys-font-primary)');
         expect(buttonStyles).toContain('color:var(--sys-text)');
         expect(buttonStyles).toContain('background-color:var(--sys-frame-dark)');
         expect(buttonStyles).toContain('background-color:var(--sys-glass-border)');
