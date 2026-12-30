@@ -12,14 +12,19 @@ export class SystemHeader {
     }
 
     render() {
+        // Equal left/right tracks keep the title at the actual panel centre,
+        // regardless of the number of visible actions on the right.
+        const sideWidth = this.onClose ? (this.onInfo ? 54 : 26) : (this.onInfo ? 84 : 54);
 
         this.shadowRoot.innerHTML = `
             <style>
                 ${systemTokens}
                 :host {
-                    display: flex;
-                    justify-content: space-between;
+                    --header-side: ${sideWidth}px;
+                    display: grid;
+                    grid-template-columns: minmax(var(--header-side), 1fr) minmax(0, max-content) minmax(var(--header-side), 1fr);
                     align-items: center;
+                    column-gap: 4px;
                     width: 100%;
                     padding-bottom: 8px;
                     border-bottom: var(--sys-border-inner) solid var(--sys-frame-secondary);
@@ -27,17 +32,24 @@ export class SystemHeader {
                     position: relative;
                 }
 
-                .title-container {
+                .header-markers {
                     display: flex;
                     align-items: center;
                     gap: 5px;
-                    flex: 1;
                     min-width: 0;
+                    overflow: hidden;
+                }
+
+                .title-container {
+                    min-width: 0;
+                    text-align: center;
+                    justify-self: stretch;
                 }
 
                 .system-icon {
                     width: 12px;
                     height: 12px;
+                    flex-shrink: 0;
                     background: var(--sys-frame-primary);
                     clip-path: polygon(50% 0%, 100% 50%, 50% 100%, 0% 50%);
                     box-shadow: 0 0 10px var(--sys-glow);
@@ -55,7 +67,7 @@ export class SystemHeader {
                 }
 
                 .controls {
-                    display: flex;
+                    display: ${this.onClose ? 'none' : 'flex'};
                     gap: 4px;
                     align-items: center;
                 }
@@ -80,7 +92,9 @@ export class SystemHeader {
                     font-size: 24px;
                     cursor: pointer;
                     line-height: 1;
-                    padding: 0 3px;
+                    padding: 0;
+                    width: 22px;
+                    flex: 0 0 22px;
                     transition: color 0.2s, text-shadow 0.2s;
                     z-index: 1000;
                 }
@@ -95,7 +109,9 @@ export class SystemHeader {
                     background: none;
                     border: none;
                     cursor: pointer;
-                    padding: 0 3px;
+                    padding: 0;
+                    width: 26px;
+                    flex: 0 0 26px;
                     transition: all 0.3s ease;
                     z-index: 1000;
                     display: flex;
@@ -103,9 +119,10 @@ export class SystemHeader {
                     justify-content: center;
                 }
 
-                .actions { display:flex; align-items:center; gap:4px; flex-shrink:0; }
+                .actions { display:flex; align-items:center; justify-content:flex-end; gap:4px; min-width:0; }
+                .actions [hidden] { display:none; }
                 .info-btn { border:0; background:transparent; color:var(--sys-glow);
-                    font:14px var(--sys-font-secondary); cursor:pointer; padding:2px; }
+                    font:14px var(--sys-font-secondary); cursor:pointer; padding:0; width:28px; flex:0 0 28px; }
                 .info-btn:hover { text-shadow:0 0 10px var(--sys-glow); }
                 @media(max-width:650px) { .controls { display:none; } .title { letter-spacing:1px; } }
                 .support-btn svg {
@@ -125,14 +142,16 @@ export class SystemHeader {
                 }
             </style>
 
-            <div class="title-container">
+            <div class="header-markers" aria-hidden="true">
                 <div class="system-icon"></div>
-                <div class="title"></div>
+                <div class="controls">
+                    <div class="control-node active"></div>
+                    <div class="control-node"></div>
+                    <div class="control-node"></div>
+                </div>
             </div>
-            <div class="controls">
-                <div class="control-node active"></div>
-                <div class="control-node"></div>
-                <div class="control-node"></div>
+            <div class="title-container">
+                <div class="title"></div>
             </div>
             <div class="actions"><button class="info-btn" id="btn-info" type="button" aria-label="Open information window" title="Information">[i]</button>
             <button class="support-btn" title="Donate Mana (Support System Architect)" id="btn-support">
