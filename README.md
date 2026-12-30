@@ -10,7 +10,7 @@ CF Hunter System brings a *Solo Leveling*-inspired RPG overlay to Codeforces. Yo
 
 ## Your first hunt
 
-Install the extension using the banner above, then open your [Codeforces profile](https://codeforces.com/profile). Use `Alt+S` (`Option+S` on macOS) to show or hide the Hunter HUD.
+Install the extension using the banner above, then open your [Codeforces profile](https://codeforces.com/profile). Use `Alt+S` (`Option+S` on macOS) to hide all open SYSTEM projections together, then press it again to restore them.
 
 | Open on Codeforces | What you can see |
 | --- | --- |

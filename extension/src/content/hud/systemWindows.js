@@ -1,6 +1,5 @@
 import { translateRank, formatNumber } from '../../shared/terminology.js';
-import { animateWindow, bringForward, enableDragging, registerWindow, unregisterWindow } from './floatingWindow.js';
-import { playCue } from './audio.js';
+import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow } from './floatingWindow.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { SystemHeader } from '../components/SystemHeader.js';
 import { systemTokens, typography, ensureSystemFont } from '../components/sharedStyles.js';
@@ -26,23 +25,32 @@ function makeWindow({ title, onClosed, info = false }) {
     let timer;
     let closing = false;
     let paused = false;
+    let dragging = false;
     let autoDismiss = false;
+    let shown = false;
     const close = async () => {
         if (closing) return;
         closing = true;
         clearTimeout(timer);
         onClosed?.();
-        playCue('closing');
-        try { await animateWindow(panel, false); }
+        try { await setWindowOpen(panel, false); }
         catch { /* animation may be interrupted by navigation */ }
         finally { unregisterWindow(panel); panel.remove(); }
     };
     const restartTimer = () => {
         clearTimeout(timer);
-        if (autoDismiss && !paused && !closing) timer = setTimeout(close, DISPLAY_MS);
+        if (autoDismiss && shown && !paused && !closing) timer = setTimeout(close, DISPLAY_MS);
     };
     const setAutoDismiss = enabled => {
         autoDismiss = enabled;
+        restartTimer();
+    };
+    const onVisibilityChange = visible => {
+        shown = visible;
+        // Hiding the workspace suspends notification lifetime. On restoration,
+        // the user has a fresh reading interval before automatic dismissal.
+        if (!visible) dragging = false;
+        paused = visible && (panel.matches(':hover') || panel.matches(':focus-within'));
         restartTimer();
     };
     const body = document.createElement('div');
@@ -59,6 +67,17 @@ function makeWindow({ title, onClosed, info = false }) {
             .reward { font:700 30px/1.2 var(--sys-font-primary); letter-spacing:1px; margin:8px 0; }
             .detail { font:14px/1.5 var(--sys-font-secondary); color:var(--sys-text-label); overflow-wrap:anywhere; }
             .info { max-height:50vh; overflow:auto; text-align:left; overflow-wrap:anywhere; }
+            .window-footer { display:flex; justify-content:center; margin-top:16px; }
+            .acknowledge {
+                min-width: min(100%, 180px); padding:8px 16px; background:rgba(0,0,0,.2);
+                border:1px solid var(--sys-frame-secondary); color:var(--sys-glow);
+                font:600 13px var(--sys-font-secondary); letter-spacing:1px;
+                cursor:pointer; text-align:center; transition:background .2s, border-color .2s, box-shadow .2s;
+            }
+            .acknowledge:hover, .acknowledge:focus-visible {
+                background:rgba(196,102,255,.12); border-color:var(--sys-glow);
+                box-shadow:0 0 12px var(--sys-glow-subtle); outline:none;
+            }
             .glitching { animation:notice-glitch .2s steps(3); }
             @keyframes notice-glitch {
                 25% { transform:translateX(-2px); filter:drop-shadow(2px 0 #ff6666) drop-shadow(-2px 0 #00ffff); }
@@ -67,7 +86,9 @@ function makeWindow({ title, onClosed, info = false }) {
             @media(prefers-reduced-motion:reduce) { .glitching { animation:none; } }
         </style>
         <div id="header"></div>
-        <div class="body ${info ? 'info' : 'notice'}"></div>`;
+        <div class="body ${info ? 'info' : 'notice'}"></div>
+        <div class="window-footer"><button class="acknowledge" type="button">ACKNOWLEDGE</button></div>`;
+    shadow.querySelector('.acknowledge').onclick = close;
     let explanation = {
         title: 'SYSTEM REWARD',
         message: 'Only the first verified accepted solution earns XP. Its amount depends on the difficulty relative to your rating at submission. XP contributes to Hunter Level and Mana Power; it is not a permanent displayed stat.'
@@ -90,40 +111,42 @@ function makeWindow({ title, onClosed, info = false }) {
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
             content.classList.add('glitching');
             setTimeout(() => content.classList.remove('glitching'), 220);
-            playCue('glitch');
         }
     };
+    const refreshPause = () => {
+        paused = dragging || panel.matches(':hover') || panel.matches(':focus-within');
+        restartTimer();
+    };
     enableDragging(panel, header.grip, () => {
-        paused = true;
-        clearTimeout(timer);
+        dragging = true;
+        refreshPause();
         glitch();
     }, () => {
-        paused = panel.matches(':hover');
-        restartTimer();
+        dragging = false;
+        refreshPause();
     });
     if (!info) {
         panel.addEventListener('pointerenter', () => { paused = true; clearTimeout(timer); });
-        panel.addEventListener('pointerleave', () => { paused = false; restartTimer(); });
+        panel.addEventListener('pointerleave', refreshPause);
         panel.addEventListener('focusin', () => { paused = true; clearTimeout(timer); });
-        panel.addEventListener('focusout', () => { paused = panel.matches(':hover'); restartTimer(); });
+        panel.addEventListener('focusout', () => queueMicrotask(refreshPause));
     }
     let opening;
     function replay() {
-        playCue('opening');
-        opening = animateWindow(panel, true);
+        opening = replayWindow(panel);
         restartTimer();
         return opening;
     }
     function open() {
-        registerWindow(panel);
-        panel.style.visibility = 'visible';
-        return replay();
+        opening = registerWindow(panel, { onVisibilityChange });
+        return opening;
     }
-    const cueAfterOpening = cue => {
-        if (!cue) return;
-        (opening || Promise.resolve()).then(() => { if (!closing) playCue(cue); });
+    return {
+        panel, content, close, setAutoDismiss, open, setExplanation, replay,
+        glitchAfterOpening: () => (opening || Promise.resolve()).then(() => {
+            if (!closing && isWindowVisible(panel)) glitch();
+        })
     };
-    return { panel, content, close, setAutoDismiss, open, cueAfterOpening, setExplanation, replay, glitchAfterOpening: () => (opening || Promise.resolve()).then(() => { if (!closing) glitch(); }) };
 }
 
 function updateNotice(window, title, message, { color, xp, detail, explanation, persistent = false } = {}) {
@@ -164,7 +187,6 @@ export function showSystemWindow(title, message, options = {}) {
     }
     updateNotice(window, title, message, options);
     if (isNew) window.open();
-    window.cueAfterOpening(options.cue);
     return window;
 }
 
@@ -182,7 +204,7 @@ export function getMilestones(oldProfile, newProfile) {
         milestones.push({
             title: 'LEVEL UP',
             message: 'Hunter Level ' + oldLevel + ' → ' + newLevel,
-            options: { color: 'var(--sys-color-level)', cue: 'levelUp', explanation: {
+            options: { color: 'var(--sys-color-level)', explanation: {
                 title: 'HUNTER LEVEL',
                 message: 'Whole levels are earned when accumulated progression crosses the next threshold. Verified first solves contribute gradually alongside rating, combat experience, diversity and active days.'
             } }
@@ -192,7 +214,7 @@ export function getMilestones(oldProfile, newProfile) {
     const newRank = translateRank(newProfile.hunterRank?.rating);
     if (Number.isFinite(oldRank.tier) && newRank.tier > oldRank.tier) {
         milestones.push({ title: 'HUNTER PROMOTION', message: 'Rank upgraded to ' + newRank.label.toUpperCase() + '!',
-            options: { color: 'var(--sys-color-level)', cue: 'levelUp', explanation: {
+            options: { color: 'var(--sys-color-level)', explanation: {
                 title: 'HUNTER RANK',
                 message: 'Your Hunter Rank advances when your Codeforces rating crosses a Hunter Rank tier.'
             } } });
@@ -234,9 +256,9 @@ export function registerProjectionPreviews() {
         getBackendMode().then(mode => {
             if (mode === 'production') { respond({ ok: false }); return; }
             const xp = () => showSystemWindow(CF_VERDICT_MAPPING.OK.text, 'Preview only',
-                { key: 'preview-xp', persistent: true, xp: 50, detail: 'Preview · first solve', color: CF_VERDICT_MAPPING.OK.color, cue: 'xp' });
+                { key: 'preview-xp', persistent: true, xp: 50, detail: 'Preview · first solve', color: CF_VERDICT_MAPPING.OK.color });
             const level = () => showSystemWindow('LEVEL UP', 'Preview · Hunter Level 12 → 13',
-                { key: 'preview-level', persistent: true, color: 'var(--sys-color-level)', cue: 'levelUp' });
+                { key: 'preview-level', persistent: true, color: 'var(--sys-color-level)' });
             switch (request.action) {
                 case 'xp': xp(); break;
                 case 'level': level(); break;

@@ -84,7 +84,7 @@ chrome.commands.onCommand.addListener((command) => {
     if (command === 'toggle_system') {
         chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
             if(tabs[0]) {
-                chrome.tabs.sendMessage(tabs[0].id, { type: 'TOGGLE_HUD' });
+                chrome.tabs.sendMessage(tabs[0].id, { type: 'TOGGLE_HUD' }).catch(() => {});
             }
         });
     }

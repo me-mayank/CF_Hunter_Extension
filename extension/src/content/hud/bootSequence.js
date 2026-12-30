@@ -7,6 +7,6 @@ export function runBootSequence(container, contentEl, onComplete) {
     }
     hasBooted = true;
 
-    // The shared frame handles the opening sequence and sound independently.
+    // The shared frame handles the opening sequence independently.
     onComplete();
 }

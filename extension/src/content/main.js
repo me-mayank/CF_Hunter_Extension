@@ -1,6 +1,7 @@
 import { startSubmissionTracker } from './submissionTracker.js';
 import { detectPage, PAGE_TYPES } from './pageDetector.js';
 import { initHUD } from './hud/hudRoot.js';
+import { registerWorkspaceShortcut } from './hud/workspaceShortcut.js';
 import { HunterAnalysis } from './components/HunterAnalysis.js';
 import { MonsterAnalysis } from './components/MonsterAnalysis.js';
 import { GateAnalysis } from './components/GateAnalysis.js';
@@ -25,6 +26,7 @@ export async function main() {
     console.log("Hunter System: Main module loaded.");
     const pageType = detectPage(window.location.href);
     
+    registerWorkspaceShortcut();
     registerProjectionPreviews();
     startSubmissionTracker();
     if (![PAGE_TYPES.PROFILE, PAGE_TYPES.PROBLEM, PAGE_TYPES.CONTEST].includes(pageType)) return;

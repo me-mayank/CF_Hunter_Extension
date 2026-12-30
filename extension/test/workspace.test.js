@@ -1,0 +1,149 @@
+import { jest } from '@jest/globals';
+import {
+    registerWindow, unregisterWindow, toggleWorkspace, restoreWorkspace, setWindowOpen,
+    isWorkspaceHidden, isWindowOpen, isWindowVisible, bringForward
+} from '../src/content/hud/floatingWindow.js';
+import { createWorkspaceShortcutHandler, isWorkspaceShortcut } from '../src/content/hud/workspaceShortcut.js';
+
+let registered = [];
+beforeEach(() => {
+    globalThis.matchMedia = () => ({ matches: false });
+    globalThis.innerWidth = 1440;
+    globalThis.innerHeight = 900;
+    globalThis.window = { addEventListener: jest.fn() };
+});
+afterEach(async () => {
+    for (const panel of registered) unregisterWindow(panel);
+    registered = [];
+    await restoreWorkspace();
+});
+
+function mockPanel({ left = 100, top = 100, width = 300, height = 200, defer = false } = {}) {
+    const panel = {
+        style: { left: left + 'px', top: top + 'px' },
+        isConnected: true,
+        classList: { add: jest.fn(), remove: jest.fn() },
+        setAttribute: jest.fn(),
+        getClientRects: () => [{}],
+        getBoundingClientRect: () => ({ left: parseFloat(panel.style.left), top: parseFloat(panel.style.top), width, height }),
+        animations: [],
+        animate: jest.fn((frames, timing) => {
+            let finish, cancel;
+            const finished = defer ? new Promise((resolve, reject) => { finish = resolve; cancel = reject; }) : Promise.resolve();
+            const animation = { finished, finish: () => finish?.(), cancel: () => cancel?.(new Error('Cancelled')), frames, timing };
+            panel.animations.push(animation);
+            return animation;
+        })
+    };
+    registered.push(panel);
+    return panel;
+}
+
+test('workspace toggle animates every open projection and restores position, stacking and content identity', async () => {
+    const main = mockPanel({ left: 420, top: 150, width: 600, height: 500 });
+    const xp = mockPanel();
+    const info = mockPanel();
+    const onMainOpenChange = jest.fn();
+    const visibility = jest.fn();
+    await registerWindow(main, { main: true, positioned: true, onOpenChange: onMainOpenChange });
+    await registerWindow(xp, { onVisibilityChange: visibility });
+    await registerWindow(info);
+    bringForward(info);
+    const panels = [main, xp, info];
+    const positions = panels.map(({ style }) => [style.left, style.top, style.zIndex]);
+
+    const hidden = toggleWorkspace();
+    expect(isWorkspaceHidden()).toBe(true);
+    // Each window immediately starts its own closing effect; no DOM teardown.
+    for (const panel of panels) {
+        expect(panel.animations.at(-1).timing.duration).toBe(1100);
+        expect(panel.style.visibility).toBe('visible');
+        expect(panel.inert).toBe(true);
+        expect(isWindowOpen(panel)).toBe(true);
+    }
+    await hidden;
+    expect(panels.every(panel => panel.style.visibility === 'hidden')).toBe(true);
+    expect(onMainOpenChange).not.toHaveBeenCalled();
+
+    await toggleWorkspace();
+    expect(isWorkspaceHidden()).toBe(false);
+    expect(panels.every(panel => isWindowVisible(panel) && !panel.inert)).toBe(true);
+    expect(panels.map(({ style }) => [style.left, style.top, style.zIndex])).toEqual(positions);
+    for (const panel of panels) expect(panel.animations.at(-1).timing.duration).toBe(1450);
+    expect(visibility.mock.calls).toEqual([[true], [false], [true]]);
+    expect(onMainOpenChange).not.toHaveBeenCalled();
+});
+
+test('dismissed projections stay closed; a manually closed main HUD can be summoned alone', async () => {
+    const main = mockPanel();
+    const xp = mockPanel();
+    const onOpenChange = jest.fn();
+    await registerWindow(main, { main: true, positioned: true, open: false, onOpenChange });
+    await registerWindow(xp);
+    // Only the XP window was open. Global hide/restore must not reopen main.
+    await toggleWorkspace();
+    await toggleWorkspace();
+    expect(isWindowVisible(xp)).toBe(true);
+    expect(isWindowVisible(main)).toBe(false);
+    await setWindowOpen(xp, false);
+    unregisterWindow(xp);
+    await toggleWorkspace();
+    expect(isWindowVisible(main)).toBe(true);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
+    expect(isWindowVisible(xp)).toBe(false);
+});
+
+test('notifications arriving while hidden wait for the workspace to be restored', async () => {
+    const main = mockPanel();
+    await registerWindow(main, { main: true, positioned: true });
+    await toggleWorkspace();
+    const xp = mockPanel();
+    const visibility = jest.fn();
+    await registerWindow(xp, { onVisibilityChange: visibility });
+    expect(isWindowOpen(xp)).toBe(true);
+    expect(xp.style.visibility).toBe('hidden');
+    expect(xp.animate).not.toHaveBeenCalled();
+    expect(visibility).not.toHaveBeenCalled();
+    await toggleWorkspace();
+    expect(xp.style.visibility).toBe('visible');
+    expect(visibility).toHaveBeenCalledWith(true);
+    expect(xp.animations.at(-1).timing.duration).toBe(1450);
+});
+
+test('a rapid second shortcut cancels closing without a stale completion hiding the restored window', async () => {
+    const main = mockPanel({ defer: true });
+    const first = registerWindow(main, { main: true, positioned: true });
+    main.animations[0].finish();
+    await first;
+    const closing = toggleWorkspace();
+    const reopening = toggleWorkspace();
+    main.animations.at(-1).finish();
+    await Promise.all([closing, reopening]);
+    expect(main.style.visibility).toBe('visible');
+    expect(main.inert).toBe(false);
+    expect(isWindowVisible(main)).toBe(true);
+});
+
+test('physical Option+S/Alt+S is recognized even when macOS emits a special character', () => {
+    expect(isWorkspaceShortcut({ altKey: true, code: 'KeyS', key: 'ß' })).toBe(true);
+    expect(isWorkspaceShortcut({ altKey: true, code: 'KeyS', key: 's' })).toBe(true);
+    expect(isWorkspaceShortcut({ altKey: true, ctrlKey: true, code: 'KeyS' })).toBe(false);
+    expect(isWorkspaceShortcut({ altKey: true, shiftKey: true, code: 'KeyS' })).toBe(false);
+    expect(isWorkspaceShortcut({ altKey: false, code: 'KeyS' })).toBe(false);
+});
+
+test('duplicate browser command and DOM event are handled only once per physical shortcut', () => {
+    const toggle = jest.fn();
+    let now = 1000;
+    const handle = createWorkspaceShortcutHandler(toggle, () => now);
+    handle('command');
+    now += 20;
+    handle('keyboard');
+    expect(toggle).toHaveBeenCalledTimes(1);
+    now += 20;
+    handle('command');
+    expect(toggle).toHaveBeenCalledTimes(2);
+    now += 400;
+    handle('keyboard');
+    expect(toggle).toHaveBeenCalledTimes(3);
+});

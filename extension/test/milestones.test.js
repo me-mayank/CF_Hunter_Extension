@@ -1,13 +1,10 @@
-import { jest } from '@jest/globals';
-
-jest.unstable_mockModule('../src/content/hud/audio.js', () => ({ playCue: jest.fn(), bindSoundToggle: jest.fn() }));
 const { getMilestones } = await import('../src/content/hud/systemWindows.js');
 
 const profile = { handle: 'Hunter', hunterLevel: 12, hunterRank: { rating: 1450 }, metadata: { engineVersion: '1.2.0' } };
 
 test('only a real same-hunter level increment produces a level-up notification', () => {
     expect(getMilestones(profile, { ...profile, hunterLevel: 13 })).toMatchObject([
-        { title: 'LEVEL UP', message: 'Hunter Level 12 → 13', options: { cue: 'levelUp' } }
+        { title: 'LEVEL UP', message: 'Hunter Level 12 → 13', options: { color: 'var(--sys-color-level)' } }
     ]);
     expect(getMilestones(profile, profile)).toEqual([]);
     expect(getMilestones(profile, { ...profile, hunterLevel: 13, handle: 'Other' })).toEqual([]);

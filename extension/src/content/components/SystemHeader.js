@@ -1,5 +1,4 @@
 import { systemTokens } from './sharedStyles.js';
-import { bindSoundToggle } from '../hud/audio.js';
 
 export class SystemHeader {
     constructor(title = 'SYSTEM', { onClose, onInfo } = {}) {
@@ -105,15 +104,9 @@ export class SystemHeader {
                 }
 
                 .actions { display:flex; align-items:center; gap:4px; flex-shrink:0; }
-                .sound-btn {
-                    background:transparent; border:1px solid var(--sys-frame-secondary);
-                    font:10px var(--sys-font-secondary); color:var(--sys-text-label);
-                    padding:4px; cursor:pointer; white-space:nowrap;
-                }
                 .info-btn { border:0; background:transparent; color:var(--sys-glow);
                     font:14px var(--sys-font-secondary); cursor:pointer; padding:2px; }
                 .info-btn:hover { text-shadow:0 0 10px var(--sys-glow); }
-                .sound-btn:hover, .sound-btn[aria-pressed="true"] { color:var(--sys-glow); border-color:var(--sys-glow); }
                 @media(max-width:650px) { .controls { display:none; } .title { letter-spacing:1px; } }
                 .support-btn svg {
                     width: 20px;
@@ -142,7 +135,6 @@ export class SystemHeader {
                 <div class="control-node"></div>
             </div>
             <div class="actions"><button class="info-btn" id="btn-info" type="button" aria-label="Open information window" title="Information">[i]</button>
-            <button class="sound-btn" id="btn-sound" type="button">SOUND OFF</button>
             <button class="support-btn" title="Donate Mana (Support System Architect)" id="btn-support">
                 <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M12 2L4 10l8 12 8-12-8-8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -154,7 +146,6 @@ export class SystemHeader {
         `;
 
         this.shadowRoot.querySelector('.title').textContent = this.title;
-        bindSoundToggle(this.shadowRoot.getElementById('btn-sound'));
         const info = this.shadowRoot.getElementById('btn-info');
         if (this.onInfo) info.onclick = this.onInfo;
         else info.hidden = true;

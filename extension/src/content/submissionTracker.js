@@ -103,7 +103,7 @@ async function track(intent, displayHandle) {
                     showSystemWindow(CF_VERDICT_MAPPING.OK.text,
                         receipt.xp ? '+' + Number(receipt.xp) + ' XP' : 'Previously defeated · +0 XP',
                         { key, xp: Number(receipt.xp), color: CF_VERDICT_MAPPING.OK.color,
-                            detail: receipt.xp ? 'Reward confirmed · first solve' : 'Previously defeated', cue: receipt.xp ? 'xp' : undefined });
+                            detail: receipt.xp ? 'Reward confirmed · first solve' : 'Previously defeated' });
                 } else if (announce && intent.verdict === 'OK') {
                     showSystemWindow('VERDICT UPDATED', 'No XP earned.', { key, color: 'var(--sys-color-danger)' });
                 }

@@ -1,5 +1,4 @@
-import { animateWindow, bringForward, enableDragging, registerWindow } from './floatingWindow.js';
-import { playCue } from './audio.js';
+import { bringForward, enableDragging, registerWindow, setWindowOpen, isWindowOpen, isWorkspaceHidden, restoreWorkspace } from './floatingWindow.js';
 import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { ensureSystemFont } from '../components/sharedStyles.js';
@@ -151,7 +150,7 @@ export function initHUD(pageType) {
     const frameComponent = new SystemFrame();
     const container = frameComponent.element;
     container.style.position = 'fixed';
-    container.style.width = 'min(380px, calc(100vw - 24px))';
+    container.style.width = 'min(600px, calc(100vw - 24px))';
     container.classList.add('hunter-system-main-window');
     
     // Create drag handle overlay on the shadow root directly so it sits on top of everything
@@ -160,7 +159,7 @@ export function initHUD(pageType) {
     dragHandle.style.position = 'absolute';
     dragHandle.style.top = '0';
     dragHandle.style.left = '0';
-    dragHandle.style.right = '150px';
+    dragHandle.style.right = '90px';
     dragHandle.style.height = '40px';
     dragHandle.style.cursor = 'grab';
     dragHandle.style.zIndex = '999';
@@ -177,25 +176,19 @@ export function initHUD(pageType) {
     frameComponent.appendChild(content);
 
     const savedState = loadHUDState() || { collapsed: false, left: null, top: null };
-    let transition = 0;
-    function setVisible(visible) {
-        const current = ++transition;
-        savedState.collapsed = !visible;
-        saveHUDState(savedState);
-        if (visible) {
-            container.style.display = 'block';
-            bringForward(container);
-        }
-        playCue(visible ? 'opening' : 'closing');
-        animateWindow(container, visible).then(() => {
-            if (current === transition && !visible) container.style.display = 'none';
-        });
+    function setVisible(open) {
+        if (open) bringForward(container);
+        return setWindowOpen(container, open);
     }
-    onlineBadge.onclick = () => setVisible(savedState.collapsed);
+    onlineBadge.onclick = () => {
+        if (isWorkspaceHidden()) {
+            restoreWorkspace();
+            if (!isWindowOpen(container)) setVisible(true);
+        } else {
+            setVisible(!isWindowOpen(container));
+        }
+    };
     document.addEventListener('hunter-system-minimize', () => setVisible(false));
-    chrome.runtime.onMessage.addListener(request => {
-        if (request.type === 'TOGGLE_HUD') setVisible(savedState.collapsed);
-    });
 
     // Apply saved position or place it relative to badge
     if (savedState.left && savedState.top) {
@@ -205,7 +198,7 @@ export function initHUD(pageType) {
         container.style.right = 'auto';
     } else {
         // Default positioning centered
-        const defaultWidth = Math.min(380, innerWidth - 24);
+        const defaultWidth = Math.min(600, innerWidth - 24);
         const defaultHeight = 600;
         container.style.top = Math.max(12, (window.innerHeight - defaultHeight) / 2) + 'px';
         container.style.left = Math.max(12, (window.innerWidth - defaultWidth) / 2) + 'px';
@@ -213,24 +206,21 @@ export function initHUD(pageType) {
         container.style.right = 'auto';
     }
 
-    // Apply collapsed state
-    if (savedState.collapsed) {
-        container.style.display = 'none';
-    }
-
     shadow.appendChild(container);
-    registerWindow(container, { main: true, positioned: true });
-    if (!savedState.collapsed) {
-        playCue('opening');
-        animateWindow(container, true);
-    }
-
+    registerWindow(container, {
+        main: true,
+        positioned: true,
+        open: !savedState.collapsed,
+        onOpenChange: open => {
+            savedState.collapsed = !open;
+            saveHUDState(savedState);
+        }
+    });
 
     // Make draggable via the overlay handle
     bringForward(container);
     enableDragging(container, dragHandle, () => {
         triggerTempGlitch(content);
-        playCue('glitch');
     }, () => {
         savedState.left = container.style.left;
         savedState.top = container.style.top;

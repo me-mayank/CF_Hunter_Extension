@@ -38,7 +38,7 @@ The `.system-panel` relies on pseudo-elements (`::before` and `::after`) combine
 ### Javascript Utilities
 Located in `content/hud/animations.js`:
 - `countUp(el, from, to, duration)`: Animates numeric fields rolling up to their final value.
-- `typeText(el, text, speed)`: Terminal-style typewriter effect, throttled to play UI ticks via the Web Audio API on every 2nd character.
+- `typeText(el, text, speed)`: Silent terminal-style typewriter effect.
 - `runBootSequence(container, contentEl, onComplete)`: Multi-stage terminal initialization sequence (Connecting... Progress Bar... Scanline).
 
 ## 4. Terminology Dictionary

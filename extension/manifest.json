@@ -49,7 +49,7 @@
         "default": "Alt+S",
         "mac": "Alt+S"
       },
-      "description": "Toggle Hunter System HUD"
+      "description": "Hide or restore all Hunter System windows"
     }
   }
 }
