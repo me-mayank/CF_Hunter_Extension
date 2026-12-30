@@ -14,7 +14,7 @@ const DISPLAY_MS = 6500;
 function makeWindow({ title, onClosed, info = false }) {
     // Use the actual HUD shell, not a second approximation of its visual style.
     ensureSystemFont();
-    const frame = new SystemFrame();
+    const frame = new SystemFrame({ compact: true });
     const panel = frame.element;
     panel.className = 'hunter-system-window';
     panel.style.cssText = 'position:fixed;width:clamp(270px,28vw,380px);max-width:calc(100vw - 24px);max-height:90vh;visibility:hidden;';
@@ -59,24 +59,67 @@ function makeWindow({ title, onClosed, info = false }) {
         <style>
             ${systemTokens}
             ${typography}
-            :host { display:block; min-width:0; }
+            :host { display:flex; flex-direction:column; min-width:0; min-height:0; }
+            #header { flex-shrink:0; }
             .body { padding:8px 0 4px; font:15px/1.6 var(--sys-font-secondary); color:var(--sys-text); }
             .notice { text-align:center; padding:6px 0 4px; }
             .verdict { font:700 17px/1.35 var(--sys-font-primary); letter-spacing:1px;
                 margin:0 0 12px; overflow-wrap:anywhere; text-shadow:0 0 12px var(--sys-glow-subtle); }
             .reward { font:700 30px/1.2 var(--sys-font-primary); letter-spacing:1px; margin:8px 0; }
             .detail { font:14px/1.5 var(--sys-font-secondary); color:var(--sys-text-label); overflow-wrap:anywhere; }
-            .info { max-height:50vh; overflow:auto; text-align:left; overflow-wrap:anywhere; }
-            .window-footer { display:flex; justify-content:center; margin-top:16px; }
-            .acknowledge {
-                min-width: min(100%, 180px); padding:8px 16px; background:rgba(0,0,0,.2);
-                border:1px solid var(--sys-frame-secondary); color:var(--sys-glow);
-                font:600 13px var(--sys-font-secondary); letter-spacing:1px;
-                cursor:pointer; text-align:center; transition:background .2s, border-color .2s, box-shadow .2s;
+            /* A single, themed scroll surface only when the content really cannot
+               fit. Header and acknowledge action stay outside the scroll region. */
+            .info {
+                min-height:0; flex:0 1 auto; max-height:max(84px, calc(90dvh - 148px));
+                overflow-y:auto; overflow-x:hidden; text-align:left; overflow-wrap:anywhere;
+                overscroll-behavior:contain; scrollbar-width:thin;
+                scrollbar-color:#b46cff rgba(157,0,255,.08);
+                padding:2px 2px 4px 0;
             }
-            .acknowledge:hover, .acknowledge:focus-visible {
-                background:rgba(196,102,255,.12); border-color:var(--sys-glow);
-                box-shadow:0 0 12px var(--sys-glow-subtle); outline:none;
+            .info::-webkit-scrollbar { width:5px; }
+            .info::-webkit-scrollbar-track { background:rgba(157,0,255,.08); border-radius:6px; }
+            .info::-webkit-scrollbar-thumb {
+                background:linear-gradient(180deg,#d4a0ff,#9d00ff); border-radius:6px;
+            }
+            .info:focus-visible { outline:1px solid var(--sys-glow); outline-offset:-1px; }
+            .skill-guide { font:14px/1.45 var(--sys-font-secondary); }
+            .skill-guide p { margin:0; }
+            .skill-guide .guide-lead { color:var(--sys-text-label); margin-bottom:10px; }
+            .skill-list {
+                display:grid; grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));
+                gap:8px; margin:0 0 12px;
+            }
+            .skill-item {
+                min-width:0; padding:7px 8px; background:rgba(157,0,255,.065);
+                border:1px solid rgba(196,102,255,.18); border-left:2px solid #b46cff;
+            }
+            .skill-item dt {
+                margin:0 0 4px; font-size:12px; line-height:1.3; letter-spacing:.65px;
+                font-weight:700; color:#e8caff;
+            }
+            .skill-item dd { margin:0; font-size:12.5px; line-height:1.4; color:var(--sys-text); }
+            .skill-guide .guide-note {
+                color:var(--sys-text-label); font-size:12.5px; line-height:1.45;
+            }
+            .window-footer {
+                display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
+                padding-top:12px; border-top:1px solid rgba(196,102,255,.28);
+            }
+            .acknowledge {
+                width:100%; min-height:44px; padding:10px 14px;
+                background:linear-gradient(110deg,#52208e,#7732c2);
+                border:1px solid #d5a4ff; color:#fff;
+                box-shadow:0 0 12px rgba(157,0,255,.32), inset 0 1px 0 rgba(255,255,255,.18);
+                font:700 14px var(--sys-font-secondary); letter-spacing:1.5px;
+                cursor:pointer; text-align:center; transition:background .18s, box-shadow .18s;
+            }
+            .acknowledge:hover {
+                background:linear-gradient(110deg,#7135b6,#9250e4);
+                box-shadow:0 0 18px rgba(196,102,255,.5);
+            }
+            .acknowledge:focus-visible {
+                outline:2px solid #fff; outline-offset:-3px;
+                box-shadow:0 0 18px rgba(196,102,255,.5);
             }
             .glitching { animation:notice-glitch .2s steps(3); }
             @keyframes notice-glitch {
@@ -101,6 +144,11 @@ function makeWindow({ title, onClosed, info = false }) {
     shadow.getElementById('header').appendChild(header.element);
     const content = shadow.querySelector('.body');
     if (!info) content.setAttribute('role', 'status');
+    else {
+        // Overflow remains keyboard accessible, including on smaller screens.
+        content.setAttribute('tabindex', '0');
+        content.setAttribute('aria-label', title + ' details');
+    }
     frame.appendChild(body);
     // All chrome, traveling glow, purple glass, and corners come from SystemFrame.
     // Let each window be independently draggable and brought forward.
@@ -248,6 +296,22 @@ export function showSystemInfo(title, message) {
     return window;
 }
 
+export function showSkillsRequiredInfo() {
+    return showSystemInfo('SKILLS REQUIRED', `
+        <div class="skill-guide">
+            <p class="guide-lead">Codeforces tags map to these Hunter Combat Specialties.</p>
+            <dl class="skill-list">
+                <div class="skill-item"><dt>STRENGTH</dt><dd>Implementation, brute force, constructive algorithms, math</dd></div>
+                <div class="skill-item"><dt>MAGIC</dt><dd>DP, graphs, trees, math</dd></div>
+                <div class="skill-item"><dt>AGILITY</dt><dd>Greedy, sortings, two pointers, binary search</dd></div>
+                <div class="skill-item"><dt>STRATEGY</dt><dd>Data structures, divide and conquer, geometry, strings</dd></div>
+                <div class="skill-item"><dt>PERCEPTION</dt><dd>DFS and similar, shortest paths, DSU</dd></div>
+                <div class="skill-item"><dt>INTELLIGENCE</dt><dd>Number theory, combinatorics, probabilities, bitmasks</dd></div>
+            </dl>
+            <p class="guide-note">On the monster panel, <strong>solid</strong> borders match your affinities; <strong>dashed</strong> borders indicate untrained areas.</p>
+        </div>`);
+}
+
 // Developer previews exercise the real projection components, without creating
 // a submission, changing a profile, or sending anything to the engine.
 export function registerProjectionPreviews() {
@@ -262,10 +326,11 @@ export function registerProjectionPreviews() {
             switch (request.action) {
                 case 'xp': xp(); break;
                 case 'level': level(); break;
+                case 'skills': showSkillsRequiredInfo(); break;
                 case 'all':
                     xp();
                     level();
-                    showSystemInfo('PREVIEW · HUNTER LEVEL', 'Independent information projection. Drag it, bring it forward, or close it without affecting other windows.');
+                    showSkillsRequiredInfo();
                     break;
                 case 'opening': if (notices.has('preview-xp')) notices.get('preview-xp').replay(); else xp(); break;
                 case 'glitch': (notices.get('preview-xp') || xp()).glitchAfterOpening(); break;

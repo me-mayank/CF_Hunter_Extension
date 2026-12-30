@@ -4,7 +4,7 @@ import { translateTag, LABELS, getMonsterSystemSentence } from '../../shared/ter
 
 import { SystemHeader } from './SystemHeader.js';
 import { renderManaGauge } from './ManaGauge.js';
-import { showSystemInfo } from '../hud/systemWindows.js';
+import { showSkillsRequiredInfo } from '../hud/systemWindows.js';
 
 export class MonsterAnalysis {
     constructor() {
@@ -304,16 +304,7 @@ export class MonsterAnalysis {
                 e.stopPropagation();
                 const type = btn.getAttribute('data-info');
                 if (type === 'skills') {
-                    showSystemInfo("SKILLS REQUIRED", 
-                        "The System categorizes Codeforces tags into Hunter Combat Specialties:<br><br>" +
-                        "◆ <b>STRENGTH</b>: implementation, brute force, constructive algorithms, math<br>" +
-                        "◆ <b>MAGIC</b>: dp, graphs, trees, math<br>" +
-                        "◆ <b>AGILITY</b>: greedy, sortings, two pointers, binary search<br>" +
-                        "◆ <b>STRATEGY</b>: data structures, divide and conquer, geometry, strings<br>" +
-                        "◆ <b>PERCEPTION</b>: dfs and similar, shortest paths, dsu<br>" +
-                        "◆ <b>INTELLIGENCE</b>: number theory, combinatorics, probabilities, bitmasks<br><br>" +
-                        "Skills highlighted with solid borders match your current affinities, while dashed borders indicate untrained areas."
-                    );
+                    showSkillsRequiredInfo();
                 }
             });
         });

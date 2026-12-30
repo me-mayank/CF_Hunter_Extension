@@ -1,8 +1,10 @@
 import { systemTokens } from './sharedStyles.js';
 import { SystemGlass } from './SystemGlass.js';
+import { projectionStyles, surfaceEffects, energyEffects } from './projectionEffects.js';
 
 export class SystemFrame {
-    constructor() {
+    constructor({ compact = false } = {}) {
+        this.compact = compact;
         this.element = document.createElement('div');
         this.shadowRoot = this.element.attachShadow({ mode: 'open' });
         this.render();
@@ -35,7 +37,7 @@ export class SystemFrame {
                     display: flex;
                     flex-direction: column;
                     min-height: 0;
-                    max-height: calc(100dvh - 24px);
+                    max-height: ${this.compact ? 'min(90dvh, calc(100dvh - 24px))' : 'calc(100dvh - 24px)'};
                 }
                 #glass-container {
                     display: flex;
@@ -110,86 +112,19 @@ export class SystemFrame {
                     animation-direction: alternate;
                 }
 
-                /* Shared projection construction layers. */
-                .energy-point, .projection-rift, .projection-grid {
-                    position: absolute;
-                    pointer-events: none;
-                    opacity: 0;
-                    z-index: 20;
-                }
-                .energy-point {
-                    width: 10px; height: 10px; top: calc(50% - 5px); left: calc(50% - 5px);
-                    background: #fff; border-radius: 50%;
-                    box-shadow: 0 0 12px 5px #C466FF, 0 0 32px 9px #1EDBFF;
-                }
-                .projection-rift {
-                    height: 2px; top: calc(50% - 1px); left: 0; width: 100%;
-                    background: #e5c7ff; box-shadow: 0 0 12px 3px #C466FF;
-                }
-                .projection-grid {
-                    inset: 0;
-                    background-image:
-                        linear-gradient(rgba(196,102,255,.38) 1px, transparent 1px),
-                        linear-gradient(90deg, rgba(196,102,255,.38) 1px, transparent 1px);
-                    background-size: 20px 20px;
-                    background-position: center;
-                }
-                :host(.projection-opening) .energy-point { animation: energy-ignite 1.45s linear both; }
-                :host(.projection-opening) .projection-rift { animation: rift-open 1.45s linear both; }
-                :host(.projection-opening) .projection-grid { animation: grid-build 1.45s linear both; }
-                :host(.projection-opening) .content-slot { animation: content-resolve 1.45s linear both; }
-                :host(.projection-opening) .top-construct { animation: rail-top 1.45s linear both; }
-                :host(.projection-opening) .bottom-construct { animation: rail-bottom 1.45s linear both; }
-                :host(.projection-closing) .projection-rift { animation: rift-close 1.1s linear both; }
-                :host(.projection-closing) .content-slot { animation: content-collapse 1.1s linear both; }
-                @keyframes energy-ignite {
-                    0% { opacity: 0; transform: scale(.2); }
-                    12% { opacity: 1; transform: scale(1); }
-                    23% { opacity: 0; transform: scale(.55); }
-                    100% { opacity: 0; }
-                }
-                @keyframes rift-open {
-                    0%, 10% { opacity: 0; transform: scaleX(.02); }
-                    15% { opacity: 1; transform: scaleX(.04); }
-                    32% { opacity: 1; transform: scaleX(1); }
-                    58%, 100% { opacity: 0; }
-                }
-                @keyframes rail-top {
-                    0%, 32% { top: calc(50% - 12px); }
-                    58%, 100% { top: -6px; }
-                }
-                @keyframes rail-bottom {
-                    0%, 32% { bottom: calc(50% - 12px); }
-                    58%, 100% { bottom: -6px; }
-                }
-                @keyframes grid-build {
-                    0%, 36% { opacity: 0; transform: scaleY(.03); }
-                    58% { opacity: .72; transform: scaleY(1); }
-                    75% { opacity: .3; }
-                    100% { opacity: 0; }
-                }
-                @keyframes content-resolve {
-                    0%, 64% { opacity: 0; }
-                    72% { opacity: .65; transform: translate(-2px, 1px); filter: drop-shadow(3px 0 #ff6666) drop-shadow(-3px 0 #1EDBFF); }
-                    81% { opacity: .9; transform: translate(2px,-1px); filter: drop-shadow(-3px 0 #ff6666) drop-shadow(3px 0 #1EDBFF); }
-                    89% { opacity: .75; transform: translate(-1px,0); }
-                    100% { opacity: 1; transform: none; filter: none; }
-                }
-                @keyframes rift-close {
-                    0%, 25% { opacity: 0; }
-                    54%, 84% { opacity: 1; transform: scaleX(1); }
-                    100% { opacity: 0; transform: scaleX(.02); }
-                }
-                @keyframes content-collapse {
-                    0% { opacity: 1; }
-                    45%, 100% { opacity: 0; }
-                }
+                ${projectionStyles}
+                /* The main frame's scroll track uses the same holographic palette. */
+                .content-slot { scrollbar-width:thin; scrollbar-color:var(--sys-glow) transparent; }
+                .content-slot::-webkit-scrollbar { width:5px; }
+                .content-slot::-webkit-scrollbar-track { background:transparent; }
+                .content-slot::-webkit-scrollbar-thumb { background:var(--sys-glow); border-radius:4px; }
                 @media (prefers-reduced-motion: reduce) {
                     .travel-line { animation: none; }
                 }
             </style>
 
-            <div class="frame-wrapper">
+            <div class="projection-stage">
+            <div class="frame-wrapper" data-projection-surface>
                 <!-- Frame Constructs -->
                 <div class="top-construct">
                     <svg preserveAspectRatio="none" viewBox="0 0 600 24">
@@ -261,13 +196,13 @@ export class SystemFrame {
                 </div>
 
                 <div id="glass-container"></div>
-                <div class="projection-grid"></div>
-                <div class="projection-rift"></div>
-                <div class="energy-point"></div>
+                ${surfaceEffects}
+            </div>
+            ${energyEffects}
             </div>
         `;
         
-        const glass = new SystemGlass();
+        const glass = new SystemGlass({ compact: this.compact });
         this.shadowRoot.getElementById('glass-container').appendChild(glass.element);
         
         // Expose a slot-like container for light DOM components
@@ -278,9 +213,9 @@ export class SystemFrame {
         this.contentContainer.style.flexDirection = 'column';
         this.contentContainer.style.minHeight = '0';
         this.contentContainer.style.width = '100%';
-        this.contentContainer.style.overflowY = 'auto';
+        this.contentContainer.style.overflowY = this.compact ? 'hidden' : 'auto';
         this.contentContainer.style.overflowX = 'hidden';
-        this.contentContainer.style.paddingBottom = '32px';
+        this.contentContainer.style.paddingBottom = this.compact ? '0' : '32px';
         this.contentContainer.className = 'content-slot';
         glass.element.appendChild(this.contentContainer);
     }

@@ -1,7 +1,8 @@
 import { systemTokens } from './sharedStyles.js';
 
 export class SystemGlass {
-    constructor() {
+    constructor({ compact = false } = {}) {
+        this.compact = compact;
         this.element = document.createElement('div');
         this.shadowRoot = this.element.attachShadow({ mode: 'open' });
         this.render();
@@ -50,10 +51,10 @@ export class SystemGlass {
                     position: relative;
                     z-index: 2;
                     width: 100%;
-                    padding: 16px 24px;
+                    padding: ${this.compact ? '16px 18px' : '16px 24px'};
                     display: flex;
                     flex-direction: column;
-                    overflow-y: auto;
+                    overflow-y: ${this.compact ? 'hidden' : 'auto'};
                     box-sizing: border-box;
                     overflow-x: hidden;
                     transition: filter 0.2s;

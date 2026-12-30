@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { PROJECTION_OPEN_MS, PROJECTION_CLOSE_MS } from '../src/content/hud/projectionMotion.js';
 import {
     registerWindow, unregisterWindow, toggleWorkspace, restoreWorkspace, setWindowOpen,
     isWorkspaceHidden, isWindowOpen, isWindowVisible, bringForward
@@ -56,7 +57,7 @@ test('workspace toggle animates every open projection and restores position, sta
     expect(isWorkspaceHidden()).toBe(true);
     // Each window immediately starts its own closing effect; no DOM teardown.
     for (const panel of panels) {
-        expect(panel.animations.at(-1).timing.duration).toBe(1100);
+        expect(panel.animations.at(-1).timing.duration).toBe(PROJECTION_CLOSE_MS);
         expect(panel.style.visibility).toBe('visible');
         expect(panel.inert).toBe(true);
         expect(isWindowOpen(panel)).toBe(true);
@@ -69,7 +70,7 @@ test('workspace toggle animates every open projection and restores position, sta
     expect(isWorkspaceHidden()).toBe(false);
     expect(panels.every(panel => isWindowVisible(panel) && !panel.inert)).toBe(true);
     expect(panels.map(({ style }) => [style.left, style.top, style.zIndex])).toEqual(positions);
-    for (const panel of panels) expect(panel.animations.at(-1).timing.duration).toBe(1450);
+    for (const panel of panels) expect(panel.animations.at(-1).timing.duration).toBe(PROJECTION_OPEN_MS);
     expect(visibility.mock.calls).toEqual([[true], [false], [true]]);
     expect(onMainOpenChange).not.toHaveBeenCalled();
 });
@@ -107,7 +108,7 @@ test('notifications arriving while hidden wait for the workspace to be restored'
     await toggleWorkspace();
     expect(xp.style.visibility).toBe('visible');
     expect(visibility).toHaveBeenCalledWith(true);
-    expect(xp.animations.at(-1).timing.duration).toBe(1450);
+    expect(xp.animations.at(-1).timing.duration).toBe(PROJECTION_OPEN_MS);
 });
 
 test('a rapid second shortcut cancels closing without a stale completion hiding the restored window', async () => {

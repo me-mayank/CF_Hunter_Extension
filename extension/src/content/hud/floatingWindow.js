@@ -1,4 +1,5 @@
 import { chooseWindowPosition, clampPosition } from './windowLayout.js';
+import { projectionFrames, PROJECTION_OPEN_MS, PROJECTION_CLOSE_MS } from './projectionMotion.js';
 
 let topLayer = 100000;
 const windows = new Map();
@@ -176,23 +177,16 @@ export function animateWindow(panel, opening) {
     panel.classList.remove('projection-opening', 'projection-closing');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return Promise.resolve();
-    const fullyOpen = 'inset(-12px -12px -12px -12px)';
-    const rift = 'inset(calc(50% - 1px) -12px calc(50% - 1px) -12px)';
-    const point = 'inset(calc(50% - 5px) calc(50% - 5px) calc(50% - 5px) calc(50% - 5px))';
-    const frames = opening ? [
-        { offset: 0, opacity: 0, clipPath: point },
-        { offset: .12, opacity: 1, clipPath: point },
-        { offset: .32, opacity: 1, clipPath: rift },
-        { offset: .58, opacity: 1, clipPath: fullyOpen },
-        { offset: 1, opacity: 1, clipPath: fullyOpen }
-    ] : [
-        { offset: 0, opacity: 1, clipPath: fullyOpen },
-        { offset: .54, opacity: 1, clipPath: rift },
-        { offset: .84, opacity: 1, clipPath: rift },
-        { offset: 1, opacity: 0, clipPath: point }
-    ];
+    // The mask belongs only to the surface, not to the panel host: a bright
+    // energy nucleus, bloom and sparks can travel freely outside the rift.
+    const surface = panel.shadowRoot?.querySelector('[data-projection-surface]') || panel;
+    // Force a style boundary so a preview replay restarts CSS energy effects.
+    void surface.offsetWidth;
     panel.classList.add(opening ? 'projection-opening' : 'projection-closing');
-    const animation = panel.animate(frames, { duration: opening ? 1450 : 1100, easing: 'linear' });
+    const animation = surface.animate(projectionFrames(opening), {
+        duration: opening ? PROJECTION_OPEN_MS : PROJECTION_CLOSE_MS,
+        easing: 'linear'
+    });
     animations.set(panel, animation);
     return animation.finished.catch(() => {}).then(() => {
         if (animations.get(panel) !== animation) return;

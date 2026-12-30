@@ -16,14 +16,14 @@ inactive-window blur, or overlay blocks the other projections.
 
 ## Projection timeline
 
-- 0–12%: energy point ignites.
-- 12–32%: horizontal rift expands.
-- 32–58%: upper and lower rails separate.
-- 36–75%: the holographic grid builds the screen.
-- 64–100%: the information resolves through digital glitch.
-- Close: content fades, rails collapse into a horizontal rift, then into a point.
+- 0–22%: particles and energy rings converge into a white-hot nucleus.
+- 22–36%: a luminous horizontal rift expands with energized tips.
+- 36–65%: upper and lower rails separate; corners and side constructs appear.
+- 35–83%: the holographic grid builds the screen, the glass forms and a scan passes over the projection.
+- 66–100%: information resolves through a brief digital glitch.
+- Close: content and glass dissolve, the rails collapse into a horizontal rift, and the remaining core disperses into sparks.
 
-Opening takes 1.45s and closing 1.1s. Sound playback and sound controls are disabled for now.
+Opening takes 1.75s and closing 1.15s. The energy layer remains outside the surface mask so light and particles are visible even when the projected screen is collapsed. Sound playback and sound controls are disabled for now.
 The reduced-motion preference bypasses projection and idle glitch animation.
 
 ## Controls and reward notifications
@@ -31,6 +31,9 @@ The reduced-motion preference bypasses projection and idle glitch animation.
 - × closes only its own projection. The main HUD can be summoned again from SYSTEM.
 - [i] opens a separate information projection, which stays open until closed.
 - ACKNOWLEDGE closes the information or reward projection that owns the button.
+  A high-contrast, full-width button remains in a dedicated footer outside the
+  scrollable information area. Skills Required uses compact responsive skill cards;
+  if the information cannot fit, only the body scrolls with a thin themed track.
 - Option+S (macOS) or Alt+S (Windows/Linux) hides all open projections together,
   with their individual closing animations. Press again to reopen those same
   projections at their original positions and stacking order. Permanently
@@ -45,4 +48,5 @@ The reduced-motion preference bypasses projection and idle glitch animation.
   pause while hovered/focused/dragged or the workspace is hidden, and can be
   dismissed using ACKNOWLEDGE or ×.
 - The development Options page has actual component previews; these do not change
-  the persisted profile or contact the engine.
+  the persisted profile or contact the engine. Preview Skills Required opens the real
+  skill-guide component; Replay opening restarts its projection animation.

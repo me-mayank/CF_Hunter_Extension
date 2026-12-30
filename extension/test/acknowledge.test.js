@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { PROJECTION_CLOSE_MS } from '../src/content/hud/projectionMotion.js';
 import { toggleWorkspace, restoreWorkspace, isWindowVisible, unregisterWindow } from '../src/content/hud/floatingWindow.js';
 
 // These tests exercise the actual notification UI wiring and lifetime without
@@ -52,7 +53,7 @@ jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({
     systemTokens: '', typography: '', ensureSystemFont: jest.fn()
 }));
 
-const { showSystemWindow, showSystemInfo } = await import('../src/content/hud/systemWindows.js');
+const { showSystemWindow, showSystemInfo, showSkillsRequiredInfo } = await import('../src/content/hud/systemWindows.js');
 const windows = [];
 beforeEach(() => {
     jest.useFakeTimers();
@@ -87,7 +88,7 @@ test('acknowledging info closes only that projection and never restores it with 
     const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50, persistent: true }));
     await acknowledge(info);
     expect(info.panel.isConnected).toBe(false);
-    expect(info.panel.animate.mock.calls.at(-1)[1].duration).toBe(1100);
+    expect(info.panel.animate.mock.calls.at(-1)[1].duration).toBe(PROJECTION_CLOSE_MS);
     expect(isWindowVisible(xp.panel)).toBe(true);
     await toggleWorkspace();
     await toggleWorkspace();
@@ -123,4 +124,22 @@ test('a new confirmed notification received during global hide stays hidden unti
     await toggleWorkspace();
     expect(xp.panel.style.visibility).toBe('visible');
     expect(info.panel.style.visibility).toBe('visible');
+});
+
+
+test('skills guide has all six specialties with a single readable scroll region and a distinct acknowledge action', async () => {
+    const skills = track(showSkillsRequiredInfo());
+    const shadow = skills.panel.children[0].shadowRoot;
+    const html = skills.content.innerHTML;
+    expect(html.match(/class="skill-item"/g)).toHaveLength(6);
+    for (const name of ['STRENGTH', 'MAGIC', 'AGILITY', 'STRATEGY', 'PERCEPTION', 'INTELLIGENCE']) {
+        expect(html).toContain('<dt>' + name + '</dt>');
+    }
+    expect(shadow.innerHTML).not.toContain('max-height:50vh');
+    expect(shadow.innerHTML).toContain('scrollbar-color:#b46cff');
+    expect(shadow.innerHTML).toContain('min-height:44px');
+    expect(shadow.innerHTML).toContain('<div class="window-footer"><button class="acknowledge"');
+    expect(html).not.toContain('ACKNOWLEDGE');
+    await acknowledge(skills);
+    expect(skills.panel.isConnected).toBe(false);
 });
