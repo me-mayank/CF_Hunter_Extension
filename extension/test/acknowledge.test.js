@@ -143,3 +143,20 @@ test('skills guide has all six specialties with a single readable scroll region 
     await acknowledge(skills);
     expect(skills.panel.isConnected).toBe(false);
 });
+
+test('information and reward acknowledgement use the same angular SYSTEM control', () => {
+    const info = track(showSystemInfo('HUNTER LEVEL', 'Level details'));
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50, persistent: true }));
+    for (const projection of [info, xp]) {
+        const html = projection.panel.children[0].shadowRoot.innerHTML;
+        const buttonStyles = html.slice(html.indexOf('            .acknowledge {'), html.indexOf('            .glitching {'));
+        expect(buttonStyles).toContain('font:700 13px/1.4 var(--sys-font-primary)');
+        expect(buttonStyles).toContain('color:var(--sys-text)');
+        expect(buttonStyles).toContain('background-color:var(--sys-frame-dark)');
+        expect(buttonStyles).toContain('background-color:var(--sys-glass-border)');
+        expect(buttonStyles).toContain('clip-path:polygon(');
+        expect(buttonStyles).toContain('min-height:44px');
+        expect(buttonStyles).toContain('.acknowledge:focus-visible');
+        expect(buttonStyles).not.toContain('linear-gradient');
+    }
+});

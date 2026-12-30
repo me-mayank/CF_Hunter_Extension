@@ -103,23 +103,50 @@ function makeWindow({ title, onClosed, info = false }) {
             }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
-                padding-top:12px; border-top:1px solid rgba(196,102,255,.28);
+                padding-top:12px; border-top:var(--sys-border-inner) solid var(--sys-frame-secondary);
             }
+            /* A miniature SYSTEM frame: dark glass, fine purple rails and
+               chamfered corners, not a conventional filled web button. */
             .acknowledge {
+                appearance:none; position:relative; isolation:isolate;
                 width:100%; min-height:44px; padding:10px 14px;
-                background:linear-gradient(110deg,#52208e,#7732c2);
-                border:1px solid #d5a4ff; color:#fff;
-                box-shadow:0 0 12px rgba(157,0,255,.32), inset 0 1px 0 rgba(255,255,255,.18);
-                font:700 14px var(--sys-font-secondary); letter-spacing:1.5px;
-                cursor:pointer; text-align:center; transition:background .18s, box-shadow .18s;
+                background:transparent; border:0; border-radius:0;
+                color:var(--sys-text);
+                font:700 13px/1.4 var(--sys-font-primary); letter-spacing:1.4px;
+                text-shadow:0 0 8px var(--sys-glow-subtle);
+                cursor:pointer; text-align:center; overflow-wrap:anywhere;
             }
-            .acknowledge:hover {
-                background:linear-gradient(110deg,#7135b6,#9250e4);
-                box-shadow:0 0 18px rgba(196,102,255,.5);
+            .acknowledge::before, .acknowledge::after {
+                content:''; position:absolute; pointer-events:none;
+                transition:background-color .15s, box-shadow .15s;
+            }
+            .acknowledge::before {
+                inset:0; z-index:-2;
+                background-color:var(--sys-glass-border);
+                clip-path:polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px),
+                    calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+            }
+            .acknowledge::after {
+                inset:1px; z-index:-1;
+                background-color:var(--sys-frame-dark);
+                clip-path:polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px),
+                    calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
+                box-shadow:inset 0 0 12px var(--sys-glow-subtle);
+            }
+            .acknowledge:hover::before, .acknowledge:focus-visible::before {
+                background-color:var(--sys-text);
+            }
+            .acknowledge:hover::after, .acknowledge:focus-visible::after {
+                box-shadow:inset 0 0 24px var(--sys-frame-secondary);
+            }
+            .acknowledge:active::after {
+                box-shadow:inset 0 0 30px var(--sys-frame-secondary);
             }
             .acknowledge:focus-visible {
-                outline:2px solid #fff; outline-offset:-3px;
-                box-shadow:0 0 18px rgba(196,102,255,.5);
+                outline:1px solid var(--sys-text); outline-offset:3px;
+            }
+            @media(prefers-reduced-motion:reduce) {
+                .acknowledge::before, .acknowledge::after { transition:none; }
             }
             .glitching { animation:notice-glitch .2s steps(3); }
             @keyframes notice-glitch {

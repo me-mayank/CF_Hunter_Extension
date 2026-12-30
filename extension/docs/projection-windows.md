@@ -32,8 +32,9 @@ The reduced-motion preference bypasses projection and idle glitch animation.
 - × closes only its own projection. The main HUD can be summoned again from SYSTEM.
 - [i] opens a separate information projection, which stays open until closed.
 - ACKNOWLEDGE closes the information or reward projection that owns the button.
-  A high-contrast, full-width button remains in a dedicated footer outside the
-  scrollable information area. Skills Required uses compact responsive skill cards;
+  A high-contrast, full-width dark-glass control with the SYSTEM frame
+  palette, clipped corners and HUD title typography remains in a dedicated
+  footer outside the scrollable information area. Skills Required uses compact responsive skill cards;
   if the information cannot fit, only the body scrolls with a thin themed track.
 - Option+S (macOS) or Alt+S (Windows/Linux) hides all open projections together,
   with their individual closing animations. Press again to reopen those same
