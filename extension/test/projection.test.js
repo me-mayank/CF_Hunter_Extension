@@ -1,9 +1,9 @@
 import { jest } from '@jest/globals';
 import { animateWindow } from '../src/content/hud/floatingWindow.js';
 import { PROJECTION_OPEN_MS, PROJECTION_CLOSE_MS } from '../src/content/hud/projectionMotion.js';
-import { energyEffects, surfaceEffects, projectionStyles } from '../src/content/components/projectionEffects.js';
+import { lineEffect, projectionStyles } from '../src/content/components/projectionEffects.js';
 
-test('energy glow is not clipped: only the surface opens from a core and rift, then contracts to a core', async () => {
+test('the window surface quickly reveals from a line and collapses back to it without clipping the line effect', async () => {
     globalThis.matchMedia = () => ({ matches: false });
     const frames = [];
     const surface = {
@@ -22,26 +22,24 @@ test('energy glow is not clipped: only the surface opens from a core and rift, t
     expect(panel.animate).not.toHaveBeenCalled();
     expect(panel.shadowRoot.querySelector).toHaveBeenCalledWith('[data-projection-surface]');
     expect(frames[0].timing.duration).toBe(PROJECTION_OPEN_MS);
-    expect(frames[0].keyframes[1].opacity).toBe(0);
-    expect(frames[0].keyframes[1].clipPath).toContain('50% - 4px');
-    expect(frames[0].keyframes[2].clipPath).toContain('50% - 2px');
-    expect(frames[0].keyframes[3].clipPath).toBe('inset(-12px -12px -12px -12px)');
+    expect(PROJECTION_OPEN_MS).toBeLessThanOrEqual(450);
+    expect(frames[0].keyframes[0].opacity).toBe(0);
+    expect(frames[0].keyframes[1].clipPath).toContain('50% - 1px');
+    expect(frames[0].keyframes[2].clipPath).toBe('inset(-12px -12px -12px -12px)');
     expect(frames[1].timing.duration).toBe(PROJECTION_CLOSE_MS);
-    expect(frames[1].keyframes[2].clipPath).toBe(frames[0].keyframes[2].clipPath);
-    expect(frames[1].keyframes[3].clipPath).toBe(frames[0].keyframes[1].clipPath);
+    expect(PROJECTION_CLOSE_MS).toBeLessThanOrEqual(300);
+    expect(frames[1].keyframes[1].clipPath).toBe(frames[0].keyframes[1].clipPath);
+    expect(frames[1].keyframes.at(-1).clipPath).toBe(frames[0].keyframes[0].clipPath);
     expect(frames[1].keyframes.at(-1).opacity).toBe(0);
 });
 
-test('the unmasked effects include a nucleus, converging sparks, expanding rift and closing dispersion', () => {
-    expect(energyEffects).toContain('class="energy-core"');
-    expect(energyEffects).toContain('class="energy-bloom"');
-    expect(energyEffects).toContain('class="energy-particles"');
-    expect(energyEffects).toContain('class="projection-rift"');
-    expect(surfaceEffects).toContain('class="projection-grid"');
-    expect(surfaceEffects).toContain('class="projection-scan"');
-    expect(projectionStyles).toContain('animation:spark-in ' + PROJECTION_OPEN_MS + 'ms');
-    expect(projectionStyles).toContain('animation:spark-out ' + PROJECTION_CLOSE_MS + 'ms');
-    expect(projectionStyles).toContain('animation:rail-top-close ' + PROJECTION_CLOSE_MS + 'ms');
+test('the effect is a single subtle line with a clean content fade, not a cinematic energy build', () => {
+    expect(lineEffect).toBe('<div class="projection-line" aria-hidden="true"></div>');
+    expect(projectionStyles).toContain('animation:line-reveal ' + PROJECTION_OPEN_MS + 'ms');
+    expect(projectionStyles).toContain('animation:line-dismiss ' + PROJECTION_CLOSE_MS + 'ms');
+    expect(projectionStyles).toContain('animation:top-dismiss ' + PROJECTION_CLOSE_MS + 'ms');
+    expect(projectionStyles).toContain('animation:content-reveal ' + PROJECTION_OPEN_MS + 'ms');
+    expect(projectionStyles).not.toMatch(/energy-(core|particles|ring|bloom)|spark-(in|out)|grid-build|scan-resolve|content-resolve|drop-shadow/);
 });
 
 test('reduced motion bypasses projection animations', async () => {

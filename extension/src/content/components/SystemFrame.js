@@ -1,6 +1,6 @@
 import { systemTokens } from './sharedStyles.js';
 import { SystemGlass } from './SystemGlass.js';
-import { projectionStyles, surfaceEffects, energyEffects } from './projectionEffects.js';
+import { projectionStyles, lineEffect } from './projectionEffects.js';
 
 export class SystemFrame {
     constructor({ compact = false } = {}) {
@@ -196,9 +196,8 @@ export class SystemFrame {
                 </div>
 
                 <div id="glass-container"></div>
-                ${surfaceEffects}
             </div>
-            ${energyEffects}
+            ${lineEffect}
             </div>
         `;
         

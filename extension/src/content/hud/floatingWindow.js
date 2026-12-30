@@ -168,19 +168,17 @@ export function unregisterWindow(panel) {
     }
 }
 
-// A complete projection: energy point -> horizontal rift -> separating rails
-// -> holographic construction -> digital information resolve. All window
-// types use these same keyframes and the SystemFrame construction overlay.
+// A quick line-to-panel reveal shared by every SYSTEM projection.
+// The frame and content retain their full layout dimensions throughout.
 export function animateWindow(panel, opening) {
     const previous = animations.get(panel);
     if (previous) { animations.delete(panel); previous.cancel(); }
     panel.classList.remove('projection-opening', 'projection-closing');
     const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduced) return Promise.resolve();
-    // The mask belongs only to the surface, not to the panel host: a bright
-    // energy nucleus, bloom and sparks can travel freely outside the rift.
+    // Keep the fine luminous line outside of the surface mask.
     const surface = panel.shadowRoot?.querySelector('[data-projection-surface]') || panel;
-    // Force a style boundary so a preview replay restarts CSS energy effects.
+    // Force a style boundary so a preview replay restarts the CSS line reveal.
     void surface.offsetWidth;
     panel.classList.add(opening ? 'projection-opening' : 'projection-closing');
     const animation = surface.animate(projectionFrames(opening), {

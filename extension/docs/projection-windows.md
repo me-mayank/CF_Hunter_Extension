@@ -16,14 +16,15 @@ inactive-window blur, or overlay blocks the other projections.
 
 ## Projection timeline
 
-- 0–22%: particles and energy rings converge into a white-hot nucleus.
-- 22–36%: a luminous horizontal rift expands with energized tips.
-- 36–65%: upper and lower rails separate; corners and side constructs appear.
-- 35–83%: the holographic grid builds the screen, the glass forms and a scan passes over the projection.
-- 66–100%: information resolves through a brief digital glitch.
-- Close: content and glass dissolve, the rails collapse into a horizontal rift, and the remaining core disperses into sparks.
+- 0–20%: a thin luminous line expands horizontally.
+- 20–76%: the rails and window surface smoothly expand from the line.
+- 52–100%: text and controls fade into view without translation or flicker.
+- Close: information fades, the surface contracts vertically, and the line shrinks away.
 
-Opening takes 1.75s and closing 1.15s. The energy layer remains outside the surface mask so light and particles are visible even when the projected screen is collapsed. Sound playback and sound controls are disabled for now.
+Opening takes 420ms and closing 260ms. The line has only a small glow; the
+projection uses no particle burst, rings, bloom, grid, scan sweep or opening
+glitch. The existing purple frame and dimensions are unchanged. Sound playback
+and sound controls remain disabled.
 The reduced-motion preference bypasses projection and idle glitch animation.
 
 ## Controls and reward notifications
