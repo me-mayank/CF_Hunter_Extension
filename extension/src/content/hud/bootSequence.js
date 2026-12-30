@@ -1,4 +1,4 @@
-import { playChime } from './audio.js';
+import { playCue } from './audio.js';
 
 let hasBooted = false;
 
@@ -11,6 +11,6 @@ export function runBootSequence(container, contentEl, onComplete) {
 
     // We no longer do the text terminal boot.
     // The Solo Leveling SYSTEM constructs the frame, fades the glass, and staggers the UI elements via CSS.
-    playChime();
+    playCue('opening');
     onComplete();
 }

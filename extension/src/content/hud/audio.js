@@ -39,24 +39,9 @@ export function playTick() {
     } catch(e) {}
 }
 
-export function playChime() {
-    if (!soundEnabled) return;
-    try {
-        const ctx = getContext();
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(523.25, ctx.currentTime); // C5
-        osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.1); // E5
-        osc.frequency.setValueAtTime(783.99, ctx.currentTime + 0.2); // G5
-        
-        gain.gain.setValueAtTime(0, ctx.currentTime);
-        gain.gain.linearRampToValueAtTime(0.1, ctx.currentTime + 0.05);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.6);
-        
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + 0.6);
-    } catch(e) {}
+export function playCue(name) {
+    if (!soundEnabled || document.hidden) return;
+    const audio = new Audio(chrome.runtime.getURL('assets/sounds/' + name + '.wav'));
+    audio.volume = 0.65;
+    audio.play().catch(() => {});
 }

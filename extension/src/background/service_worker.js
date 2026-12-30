@@ -1,4 +1,4 @@
-import { getHunter, getStatus, refreshHunter, compareHunters, healthz } from '../api/hunterApiClient.js';
+import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission } from '../api/hunterApiClient.js';
 
 console.log("Hunter System: Service Worker loaded.");
 
@@ -19,7 +19,28 @@ chrome.contextMenus.onClicked.addListener((info, tab) => {
     }
 });
 
+// Status pages in two tabs can observe the same verdict. Keep the notification
+// claim across service-worker restarts while leaving retryable sync independent.
+async function claimNotification({ handle, id, phase }) {
+    return navigator.locks.request('hunter-notifications', async () => {
+        const { localBackend } = await chrome.storage.local.get('localBackend');
+        const { notifications = [] } = await chrome.storage.session.get('notifications');
+        const key = [Boolean(localBackend), handle.toLowerCase(), Number(id), phase].join('/');
+        if (notifications.includes(key)) return false;
+        await chrome.storage.session.set({ notifications: [...notifications.slice(-127), key] });
+        return true;
+    });
+}
+
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request.type === 'CLAIM_NOTIFICATION') {
+        claimNotification(request).then(sendResponse, () => sendResponse(false));
+        return true;
+    }
+    if (request.type === 'SYNC_SUBMISSION') {
+        syncSubmission(request.handle, request.id).then(sendResponse);
+        return true;
+    }
     if (request.type === 'GET_HUNTER') {
         getHunter(request.handle).then(sendResponse);
         return true; // Indicates async response

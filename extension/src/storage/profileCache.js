@@ -1,29 +1,22 @@
 import { PROFILE_CACHE_TTL_MS } from '../shared/constants.js';
 
-export async function getCachedProfile(handle) {
-    return new Promise(resolve => {
-        chrome.storage.local.get(`hunter_${handle}`, (result) => {
-            const cached = result[`hunter_${handle}`];
-            if (!cached) return resolve(null);
-            
-            const now = Date.now();
-            if (now - cached.timestamp > PROFILE_CACHE_TTL_MS) {
-                // Return it but mark it as outdated
-                return resolve({ ...cached.data, _isOutdated: true });
-            }
-            return resolve(cached.data);
-        });
-    });
+async function cacheKey(handle) {
+    const { localBackend } = await chrome.storage.local.get('localBackend');
+    return (localBackend ? 'local_hunter_' : 'hunter_') + handle.toLowerCase();
 }
 
-export async function setCachedProfile(handle, profileData) {
-    return new Promise(resolve => {
-        const payload = {
-            [`hunter_${handle}`]: {
-                data: profileData,
-                timestamp: Date.now()
-            }
-        };
-        chrome.storage.local.set(payload, resolve);
-    });
+export async function getCachedProfile(handle) {
+    const key = await cacheKey(handle);
+    const legacyKey = 'hunter_' + handle;
+    const keys = key.startsWith('hunter_') ? [key, legacyKey] : [key];
+    const values = await chrome.storage.local.get(keys);
+    const cached = values[key] || values[legacyKey];
+    if (!cached) return null;
+    if (Date.now() - cached.timestamp > PROFILE_CACHE_TTL_MS) return { ...cached.data, _isOutdated: true };
+    return cached.data;
+}
+
+export async function setCachedProfile(handle, data) {
+    const key = await cacheKey(handle);
+    await chrome.storage.local.set({ [key]: { data, timestamp: Date.now() } });
 }

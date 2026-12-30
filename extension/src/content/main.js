@@ -1,3 +1,4 @@
+import { startSubmissionTracker } from './submissionTracker.js';
 import { detectPage, PAGE_TYPES } from './pageDetector.js';
 import { initHUD } from './hud/hudRoot.js';
 import { HunterAnalysis } from './components/HunterAnalysis.js';
@@ -24,7 +25,10 @@ export async function main() {
     console.log("Hunter System: Main module loaded.");
     const pageType = detectPage(window.location.href);
     
-    // Initialize the HUD shell (Phase 4)
+    startSubmissionTracker();
+    if (![PAGE_TYPES.PROFILE, PAGE_TYPES.PROBLEM, PAGE_TYPES.CONTEST].includes(pageType)) return;
+
+    // Initialize the HUD shell
     const hud = initHUD(pageType);
     if (!hud) return; // Already initialized
     
@@ -37,18 +41,6 @@ export async function main() {
         await handleProblemPage(hud);
     } else if (pageType === PAGE_TYPES.CONTEST) {
         await handleContestPage(hud);
-    } else {
-        updateHUDContent(hud, `
-            <div style="text-align: center; margin-bottom: 12px;">Standby Mode.<br>Awaiting relevant targets.</div>
-            <div style="font-size: 11px; opacity: 0.9; color: #1EDBFF; text-align: left; display: inline-block;">
-                Relevant targets:
-                <ul style="margin-top: 4px; margin-bottom: 0; padding-left: 18px; line-height: 1.4;">
-                    <li>Hunter Profile (user profile)</li>
-                    <li>Dungeon (Contest)</li>
-                    <li>Monster (problems)</li>
-                </ul>
-            </div>
-        `);
     }
 }
 

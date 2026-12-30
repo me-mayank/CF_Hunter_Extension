@@ -1,3 +1,5 @@
+import { animateWindow, bringForward, enableDragging } from './floatingWindow.js';
+import { playCue } from './audio.js';
 import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 
@@ -161,7 +163,7 @@ export function initHUD(pageType) {
     dragHandle.style.position = 'absolute';
     dragHandle.style.top = '0';
     dragHandle.style.left = '0';
-    dragHandle.style.right = '0';
+    dragHandle.style.right = '90px';
     dragHandle.style.height = '40px';
     dragHandle.style.cursor = 'grab';
     dragHandle.style.zIndex = '999';
@@ -177,40 +179,26 @@ export function initHUD(pageType) {
     content.style.width = '100%';
     frameComponent.appendChild(content);
 
-    onlineBadge.onclick = () => {
-        const isHidden = container.style.display === 'none';
-        container.style.display = isHidden ? 'block' : 'none';
-        savedState.collapsed = !isHidden;
-        saveHUDState(savedState);
-    };
-
-    document.addEventListener('hunter-system-minimize', () => {
-        container.style.display = 'none';
-        savedState.collapsed = true;
-        saveHUDState(savedState);
-    });
-
-    chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-        if (request.type === 'TOGGLE_HUD') {
-            const isHidden = container.style.display === 'none';
-            container.style.display = isHidden ? 'block' : 'none';
-            savedState.collapsed = !isHidden;
-            saveHUDState(savedState);
-        }
-    });
-
-    document.addEventListener('keydown', (e) => {
-        // e.code === 'KeyS' handles Option+S on Mac even if it types a special char
-        if (e.altKey && e.code === 'KeyS') {
-            e.preventDefault();
-            const isHidden = container.style.display === 'none';
-            container.style.display = isHidden ? 'block' : 'none';
-            savedState.collapsed = !isHidden;
-            saveHUDState(savedState);
-        }
-    });
-    
     const savedState = loadHUDState() || { collapsed: false, left: null, top: null };
+    let transition = 0;
+    function setVisible(visible) {
+        const current = ++transition;
+        savedState.collapsed = !visible;
+        saveHUDState(savedState);
+        if (visible) {
+            container.style.display = 'block';
+            bringForward(container);
+        }
+        playCue(visible ? 'opening' : 'closing');
+        animateWindow(container, visible).then(() => {
+            if (current === transition && !visible) container.style.display = 'none';
+        });
+    }
+    onlineBadge.onclick = () => setVisible(savedState.collapsed);
+    document.addEventListener('hunter-system-minimize', () => setVisible(false));
+    chrome.runtime.onMessage.addListener(request => {
+        if (request.type === 'TOGGLE_HUD') setVisible(savedState.collapsed);
+    });
 
     // Apply saved position or place it relative to badge
     if (savedState.left && savedState.top) {
@@ -236,7 +224,15 @@ export function initHUD(pageType) {
     shadow.appendChild(container);
 
     // Make draggable via the overlay handle
-    makeDraggable(container, dragHandle, savedState, content);
+    bringForward(container);
+    enableDragging(container, dragHandle, () => {
+        triggerTempGlitch(content);
+        playCue('glitch');
+    }, () => {
+        savedState.left = container.style.left;
+        savedState.top = container.style.top;
+        saveHUDState(savedState);
+    });
 
     return { shadow, container, content };
 }
@@ -247,52 +243,4 @@ function triggerTempGlitch(contentElement) {
     setTimeout(() => {
         contentElement.classList.remove('glitch-active');
     }, 200);
-}
-
-function makeDraggable(element, handle, stateObj, contentElement) {
-    let isDragging = false;
-    let hasGlitchedOnMove = false;
-    let startX = 0, startY = 0, initialX = 0, initialY = 0;
-
-    handle.addEventListener('mousedown', (e) => {
-        if (e.target.classList.contains('hunter-hud-toggle')) return;
-        isDragging = true;
-        hasGlitchedOnMove = false;
-        startX = e.clientX;
-        startY = e.clientY;
-        const rect = element.getBoundingClientRect();
-        initialX = rect.left;
-        initialY = rect.top;
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', onMouseUp);
-        e.preventDefault();
-    });
-
-    function onMouseMove(e) {
-        if (!isDragging) return;
-        if (!hasGlitchedOnMove) {
-            hasGlitchedOnMove = true;
-            triggerTempGlitch(contentElement);
-        }
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        element.style.left = `${initialX + dx}px`;
-        element.style.top = `${initialY + dy}px`;
-        element.style.bottom = 'auto'; // Override default bottom positioning
-        element.style.right = 'auto';
-    }
-
-    function onMouseUp() {
-        if (isDragging) {
-            stateObj.left = element.style.left;
-            stateObj.top = element.style.top;
-            saveHUDState(stateObj);
-            if (hasGlitchedOnMove) {
-                triggerTempGlitch(contentElement);
-            }
-        }
-        isDragging = false;
-        document.removeEventListener('mousemove', onMouseMove);
-        document.removeEventListener('mouseup', onMouseUp);
-    }
 }

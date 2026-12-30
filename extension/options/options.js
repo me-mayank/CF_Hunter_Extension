@@ -16,3 +16,12 @@ toggle.addEventListener('change', () => {
         }, 2000);
     });
 });
+
+const backendToggle = document.getElementById('localBackend');
+chrome.storage.local.get('localBackend').then(({ localBackend }) => {
+    backendToggle.checked = Boolean(localBackend);
+});
+backendToggle.addEventListener('change', async () => {
+    await chrome.storage.local.set({ localBackend: backendToggle.checked });
+    status.textContent = 'Backend changed. Reload your Codeforces tab.';
+});

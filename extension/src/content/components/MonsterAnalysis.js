@@ -1,5 +1,5 @@
 import { systemTokens, typography } from './sharedStyles.js';
-import { getMonsterName, THREAT_XP_REWARDS, SKILL_COLORS, getRecommendedStrategy } from '../../shared/constants.js';
+import { getMonsterName, SKILL_COLORS, getRecommendedStrategy } from '../../shared/constants.js';
 import { translateTag, LABELS, getMonsterSystemSentence } from '../../shared/terminology.js';
 
 import { SystemHeader } from './SystemHeader.js';
@@ -144,15 +144,6 @@ export class MonsterAnalysis {
         };
         const shortRec = getShortRecommendation(analysis.threatLabel);
 
-        let threatKey = "EQUAL";
-        if (analysis.threatLabel === "Safe Zone") threatKey = "VERY_EASY";
-        else if (analysis.threatLabel === "Low Threat") threatKey = "EASY";
-        else if (analysis.threatLabel === "Dangerous") threatKey = "DANGEROUS";
-        else if (analysis.threatLabel === "Very Dangerous") threatKey = "EXTREME";
-        else if (analysis.threatLabel === "Catastrophic") threatKey = "CATASTROPHIC";
-        
-        const expReward = THREAT_XP_REWARDS[threatKey] ? THREAT_XP_REWARDS[threatKey].xp : 50;
-
         const validTags = (problem.tags || [])
             .map(t => translateTag(t))
             .filter(t => t !== null);
@@ -246,8 +237,7 @@ export class MonsterAnalysis {
                     profile ? profile.manaPower || 0 : 0, 
                     profile ? profile.peakManaPower || profile.manaPower || 0 : 0, 
                     'var(--sys-color-mana)', 
-                    true, 
-                    `<div class="sys-value" style="color: rgba(255, 207, 107, 1); font-size: 12px; font-family: var(--sys-font-secondary);">+<span class="anim-num" data-target-num="${expReward}">0</span> XP</div>`
+                    true
                 )}
 
                 <!-- SYSTEM VERDICT -->

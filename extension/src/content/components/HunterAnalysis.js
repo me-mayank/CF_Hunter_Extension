@@ -327,9 +327,9 @@ export class HunterAnalysis {
                 e.stopPropagation();
                 const type = btn.getAttribute('data-info');
                 if (type === 'level') {
-                    showSystemInfo("HUNTER LEVEL", "Your Hunter Level is a comprehensive measure of your overall experience and endurance. It is an evenly balanced aggregate of:<br><br>◆ <b>20% Rating</b><br>◆ <b>20% Combat Proficiency</b> (Total Solves)<br>◆ <b>20% Contest Experience</b><br>◆ <b>20% Problem Diversity</b><br>◆ <b>20% Active Days</b><br><br>Unlike Mana Power, your Hunter Level resists decay and represents your cumulative journey.");
+                    showSystemInfo("HUNTER LEVEL", "Your Hunter Level is a comprehensive measure of your overall experience and endurance. It is an evenly balanced aggregate of:<br><br>◆ <b>20% Rating</b><br>◆ <b>20% Combat Proficiency</b> (Total Solves)<br>◆ <b>20% Contest Experience</b><br>◆ <b>20% Problem Diversity</b><br>◆ <b>20% Active Days</b><br><br>Verified first solves add a progression bonus.");
                 } else if (type === 'mana') {
-                    showSystemInfo("MANA POWER", "Mana Power is your raw combat potential. Rather than just Codeforces Rating, it is a weighted aggregate of your overall capabilities:<br><br>◆ <b>35% Rating</b><br>◆ <b>25% Combat Proficiency</b> (Total Solves)<br>◆ <b>15% Contest Experience</b><br>◆ <b>15% Problem Diversity</b><br>◆ <b>10% Active Days</b><br><br>Peak Mana is the highest potential you have ever achieved.");
+                    showSystemInfo("MANA POWER", "Mana Power is your raw combat potential. Rather than just Codeforces Rating, it is a weighted aggregate of your overall capabilities:<br><br>◆ <b>35% Rating</b><br>◆ <b>25% Combat Proficiency</b> (Total Solves)<br>◆ <b>15% Contest Experience</b><br>◆ <b>15% Problem Diversity</b><br>◆ <b>10% Active Days</b><br><br>Verified first solves add a progression bonus. Peak Mana uses your peak Codeforces rating.");
                 } else if (type === 'rank') {
                     showSystemInfo("HUNTER RANK", "Rank represents your standing, mapped directly from your Codeforces Rating:<br><br>◆ <b>E-Rank</b>: < 1200 (Newbie)<br>◆ <b>D-Rank</b>: 1200 - 1399 (Pupil)<br>◆ <b>C-Rank</b>: 1400 - 1599 (Specialist)<br>◆ <b>B-Rank</b>: 1600 - 1899 (Expert)<br>◆ <b>A-Rank</b>: 1900 - 2099 (Candidate Master)<br>◆ <b>S-Rank</b>: 2100 - 2399 (Master)<br>◆ <b>National Level</b>: 2400+ (Grandmaster+)");
                 } else if (type === 'type') {
@@ -356,12 +356,17 @@ export class HunterAnalysis {
                     if (!res.ok) {
                         if (res.reason === 'PROCESSING') {
                             sseDiv.innerText = 'GATHERING HUNTER INTEL...';
-                            const stopStream = startRegistrationStream(profile.handle, (data) => {
+                            startRegistrationStream(profile.handle, (data) => {
                                 if (data.stage) {
                                     sseDiv.innerText = formatStage(data.stage);
                                 }
                             }, async (data) => {
-                                if (data.status === 'READY') {
+                                if (data.status === 'FAILED') {
+                                    sseDiv.innerText = 'Re-analysis failed. Try again.';
+                                    reanalyzeBtn.innerText = '◆ RE-ANALYZE';
+                                    reanalyzeBtn.disabled = false;
+                                    reanalyzeBtn.style.opacity = '1';
+                                } else if (data.status === 'READY') {
                                     sseDiv.innerText = '';
                                     reanalyzeBtn.innerText = '◆ RE-ANALYZE';
                                     reanalyzeBtn.disabled = false;

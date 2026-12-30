@@ -1,12 +1,14 @@
 import { translateRank, formatNumber } from '../../shared/terminology.js';
-import { playChime } from './audio.js';
+import { animateWindow, bringForward, enableDragging } from './floatingWindow.js';
+import { playCue } from './audio.js';
 
+let nextToastId = 0;
 let toastQueue = [];
 let activeToasts = [];
 const MAX_VISIBLE_TOASTS = 3;
 
 export function showSystemWindow(title, message) {
-    const toast = { id: Date.now(), title, message };
+    const toast = { id: ++nextToastId, title, message };
     toastQueue.push(toast);
     processToastQueue();
 }
@@ -28,19 +30,25 @@ function renderToast(toast) {
     windowEl.style.right = '20px';
     windowEl.style.width = '300px';
 
-    windowEl.innerHTML = `
-        <div class="system-panel-inner-brackets"></div>
-        <div class="scanline-sweep"></div>
-        <div class="hunter-window-title" style="font-size:14px; margin-bottom:4px; color: #1EDBFF;">[ ${toast.title} ]</div>
-        <div class="hunter-window-message" style="color:#F8FAFC; font-size: 14px;">${toast.message}</div>
-    `;
-    
-    const root = document.getElementById('hunter-system-hud-root');
-    const container = root && root.shadowRoot ? root.shadowRoot : document.body;
-    container.appendChild(windowEl);
-    
+    windowEl.style.cssText += 'position:fixed;z-index:2147483646;max-width:calc(100vw - 40px);pointer-events:none;';
+    windowEl.setAttribute('role', 'status');
+    const shadow = windowEl.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+        <style>
+            article { box-sizing:border-box; padding:13px 18px; background:#05121ef5; color:#eaf9ff;
+                border:1px solid #35738a; border-left:3px solid #6ee5ff; box-shadow:0 6px 30px #00111dcc;
+                font:14px/1.4 monospace; animation:summon .22s ease-out; }
+            strong { display:block; font-size:12px; letter-spacing:.12em; margin-bottom:4px; color:#77e5ff; }
+            @keyframes summon { from { opacity:0; transform:translateX(12px); } }
+            @media (prefers-reduced-motion:reduce) { article { animation:none; } }
+        </style>
+        <article><strong></strong><span></span></article>`;
+    shadow.querySelector('strong').textContent = toast.title;
+    shadow.querySelector('span').textContent = toast.message;
+    document.body.appendChild(windowEl);
+
     activeToasts.push({ id: toast.id, el: windowEl });
-    playChime();
+    playCue(toast.title === 'LEVEL UP' ? 'levelUp' : toast.title === 'REWARD CONFIRMED' ? 'xp' : 'opening');
 
     // Auto-dismiss
     setTimeout(() => {
@@ -72,10 +80,10 @@ function dismissToast(id) {
 export function checkMilestones(oldProfile, newProfile) {
     if (!oldProfile || !newProfile) return;
 
-    // Rule 1: Hunter Level crossed a multiple-of-5 boundary
+    // Announce verified level gains.
     const oldLevel = oldProfile.hunterLevel || 0;
     const newLevel = newProfile.hunterLevel || 0;
-    if (newLevel > oldLevel && Math.floor(newLevel / 5) > Math.floor(oldLevel / 5)) {
+    if (newLevel > oldLevel) {
         showSystemWindow("LEVEL UP", `Hunter Level increased to ${newLevel}!`);
     }
 
@@ -83,60 +91,48 @@ export function checkMilestones(oldProfile, newProfile) {
     const oldRank = oldProfile.hunterRank?.rank || "";
     const newRank = newProfile.hunterRank?.rank || "";
     if (oldRank && newRank && oldRank !== newRank) {
-        const translatedRank = translateRank(newRank);
+        const translatedRank = translateRank(newProfile.hunterRank.rating);
         showSystemWindow("HUNTER PROMOTION", `Rank upgraded to ${translatedRank.label.toUpperCase()}!`);
     }
 }
 
+const infoWindows = new Map();
+
 export function showSystemInfo(title, message) {
-    const windowEl = document.createElement('div');
-    windowEl.className = 'hunter-system-window system-panel animate-materialize';
-    
-    windowEl.style.position = 'fixed';
-    windowEl.style.top = '50%';
-    windowEl.style.left = '50%';
-    windowEl.style.transform = 'translate(-50%, -50%)';
-    windowEl.style.width = '300px';
-    windowEl.style.zIndex = '9999999';
-
-    windowEl.innerHTML = `
-        <div class="system-panel-inner-brackets"></div>
-        <div class="scanline-sweep"></div>
-        <div class="hunter-window-title" style="font-size:14px; margin-bottom:12px; color: #1EDBFF;">[ ${title} ]</div>
-        <div class="hunter-window-message" style="color:#F8FAFC; font-size: 13px; line-height: 1.5; text-align: left;">${message}</div>
-        <div style="margin-top: 16px; text-align: right;">
-            <button class="sys-close-btn" style="background: rgba(0,0,0,0.5); border: 1px solid #1EDBFF; color: #1EDBFF; padding: 4px 12px; font-family: 'Share Tech Mono', monospace; font-size: 11px; cursor: pointer; text-transform: uppercase;">Acknowledge</button>
-        </div>
-    `;
-
-    const overlay = document.createElement('div');
-    overlay.style.position = 'fixed';
-    overlay.style.top = '0';
-    overlay.style.left = '0';
-    overlay.style.width = '100vw';
-    overlay.style.height = '100vh';
-    overlay.style.background = 'rgba(0,0,0,0.6)';
-    overlay.style.zIndex = '9999998';
-    overlay.style.backdropFilter = 'blur(2px)';
-    
-    const root = document.getElementById('hunter-system-hud-root');
-    const container = root && root.shadowRoot ? root.shadowRoot : document.body;
-    
-    container.appendChild(overlay);
-    container.appendChild(windowEl);
-    
-    playChime();
-
-    const close = () => {
-        windowEl.classList.add('fade-out');
-        overlay.style.transition = 'opacity 0.3s ease';
-        overlay.style.opacity = '0';
-        setTimeout(() => {
-            if (windowEl.parentNode) windowEl.parentNode.removeChild(windowEl);
-            if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-        }, 500);
+    const existing = infoWindows.get(title);
+    if (existing) {
+        bringForward(existing);
+        return;
+    }
+    const panel = document.createElement('section');
+    const offset = (infoWindows.size % 6) * 24;
+    panel.style.cssText = 'position:fixed;width:min(320px,94vw);box-sizing:border-box;';
+    panel.style.left = Math.max(0, Math.min(innerWidth - 320, innerWidth / 2 + offset)) + 'px';
+    panel.style.top = Math.max(0, Math.min(innerHeight - 160, innerHeight / 4 + offset)) + 'px';
+    panel.setAttribute('aria-label', title);
+    const shadow = panel.attachShadow({ mode: 'open' });
+    shadow.innerHTML = `
+        <style>
+            article { background:#05121ef5; color:#eaf9ff; border:1px solid #35738a;
+                box-shadow:0 8px 30px #00111da6; font:13px/1.5 monospace; }
+            header { display:flex; justify-content:space-between; align-items:center; color:#77e5ff;
+                padding:8px 14px; border-bottom:1px solid #17475c; cursor:grab; letter-spacing:.09em; }
+            button { background:transparent; border:0; color:inherit; font:20px monospace; cursor:pointer; }
+            .body { padding:14px; max-height:55vh; overflow:auto; }
+        </style>
+        <article><header><strong></strong><button aria-label="Close">×</button></header><div class="body"></div></article>`;
+    shadow.querySelector('strong').textContent = title;
+    shadow.querySelector('.body').innerHTML = message;
+    document.body.appendChild(panel);
+    infoWindows.set(title, panel);
+    bringForward(panel);
+    enableDragging(panel, shadow.querySelector('header'));
+    animateWindow(panel, true);
+    playCue('opening');
+    shadow.querySelector('button').onclick = async () => {
+        infoWindows.delete(title);
+        playCue('closing');
+        await animateWindow(panel, false);
+        panel.remove();
     };
-
-    windowEl.querySelector('.sys-close-btn').addEventListener('click', close);
-    overlay.addEventListener('click', close);
 }

@@ -1,4 +1,7 @@
-export const BASE_URL = "https://cf-hunter-system.onrender.com";
+export async function backendURL() {
+    const { localBackend } = await chrome.storage.local.get('localBackend');
+    return localBackend ? 'http://localhost:3000' : 'https://cf-hunter-system.onrender.com';
+}
 
 // Constants for profile caching (chrome.storage.local)
 export const PROFILE_CACHE_TTL_MS = 15 * 60 * 1000; // 15 minutes
@@ -81,17 +84,6 @@ export function getSelfRecommendation(progressPercent) {
     if (progressPercent > 5) return { label: "Needs More Battles", color: "var(--sys-text-muted)" };
     return { label: "Plateau Detected", color: "var(--sys-orange, #ff9d3e)" };
 }
-
-// Pure Gamification System Mechanics (NOT real statistics)
-export const THREAT_XP_REWARDS = {
-    VERY_EASY: { xp: 10, penalty: -1 },
-    EASY: { xp: 25, penalty: -2 },
-    EQUAL: { xp: 50, penalty: -5 },
-    DANGEROUS: { xp: 100, penalty: -10 },
-    EXTREME: { xp: 250, penalty: -25 },
-    CATASTROPHIC: { xp: 500, penalty: -50 }
-};
-
 
 // Hunter Rank Tier Mapping & Colors (Rating driven)
 export const HUNTER_RANKS = [
