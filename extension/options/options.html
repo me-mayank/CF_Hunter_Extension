@@ -45,12 +45,16 @@
         <input type="checkbox" id="soundToggle">
     </div>
 
-    <label class="option-row">Use local engine (localhost:3000)
-        <input type="checkbox" id="localBackend">
+    <label class="option-row">Backend
+        <select id="backendMode">
+            <option value="staging">Development (Render)</option>
+            <option value="local">Local (localhost:3000)</option>
+            <option value="production">Production (Render)</option>
+        </select>
     </label>
 
     <div id="status" class="status"></div>
 
-    <script src="options.js"></script>
+    <script type="module" src="options.js"></script>
 </body>
 </html>

@@ -1,3 +1,4 @@
+import { getBackendMode } from '../src/shared/constants.js';
 // options.js
 const toggle = document.getElementById('soundToggle');
 const status = document.getElementById('status');
@@ -17,11 +18,9 @@ toggle.addEventListener('change', () => {
     });
 });
 
-const backendToggle = document.getElementById('localBackend');
-chrome.storage.local.get('localBackend').then(({ localBackend }) => {
-    backendToggle.checked = Boolean(localBackend);
-});
-backendToggle.addEventListener('change', async () => {
-    await chrome.storage.local.set({ localBackend: backendToggle.checked });
+const backendSelect = document.getElementById('backendMode');
+getBackendMode().then(mode => { backendSelect.value = mode; });
+backendSelect.addEventListener('change', async () => {
+    await chrome.storage.local.set({ backendMode: backendSelect.value });
     status.textContent = 'Backend changed. Reload your Codeforces tab.';
 });

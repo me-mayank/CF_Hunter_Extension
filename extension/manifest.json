@@ -7,6 +7,7 @@
   "host_permissions": [
     "https://codeforces.com/*",
     "https://cf-hunter-system.onrender.com/*",
+    "https://cf-hunter-progression-dev.onrender.com/*",
     "http://localhost/*"
   ],
   "background": {

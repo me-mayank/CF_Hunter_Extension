@@ -1,6 +1,17 @@
+export const BACKEND_URLS = {
+    staging: 'https://cf-hunter-progression-dev.onrender.com',
+    local: 'http://localhost:3000',
+    production: 'https://cf-hunter-system.onrender.com'
+};
+
+export async function getBackendMode() {
+    const { backendMode, localBackend } = await chrome.storage.local.get(['backendMode', 'localBackend']);
+    if (Object.hasOwn(BACKEND_URLS, backendMode)) return backendMode;
+    return localBackend ? 'local' : 'staging';
+}
+
 export async function backendURL() {
-    const { localBackend } = await chrome.storage.local.get('localBackend');
-    return localBackend ? 'http://localhost:3000' : 'https://cf-hunter-system.onrender.com';
+    return BACKEND_URLS[await getBackendMode()];
 }
 
 // Constants for profile caching (chrome.storage.local)

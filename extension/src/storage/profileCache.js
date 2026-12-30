@@ -1,8 +1,9 @@
-import { PROFILE_CACHE_TTL_MS } from '../shared/constants.js';
+import { PROFILE_CACHE_TTL_MS, getBackendMode } from '../shared/constants.js';
 
 async function cacheKey(handle) {
-    const { localBackend } = await chrome.storage.local.get('localBackend');
-    return (localBackend ? 'local_hunter_' : 'hunter_') + handle.toLowerCase();
+    const mode = await getBackendMode();
+    const prefix = mode === 'production' ? 'hunter_' : mode + '_hunter_';
+    return prefix + handle.toLowerCase();
 }
 
 export async function getCachedProfile(handle) {
