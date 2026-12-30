@@ -37,7 +37,10 @@ test('the window surface reveals from a line at a restrained pace and collapses 
 
 test('the effect adds only a small energy point and a subtle line with a clean content fade', () => {
     expect(lineEffect).toBe('<div class="projection-seed" aria-hidden="true"></div><div class="projection-line" aria-hidden="true"></div>');
-    expect(projectionStyles).toContain('width:5px; height:5px');
+    expect(projectionStyles).toContain('width:8px; height:8px');
+    expect(projectionStyles).toContain('.projection-seed::before');
+    expect(projectionStyles).toContain('transform:rotate(45deg)');
+    expect(projectionStyles).not.toContain('border-radius:50%');
     expect(projectionStyles).toContain('animation:seed-reveal ' + PROJECTION_OPEN_MS + 'ms');
     expect(projectionStyles).toContain('animation:seed-dismiss ' + PROJECTION_CLOSE_MS + 'ms');
     expect(projectionStyles).toContain('animation:line-reveal ' + PROJECTION_OPEN_MS + 'ms');

@@ -7,9 +7,15 @@ export const lineEffect = '<div class="projection-seed" aria-hidden="true"></div
 export const projectionStyles = `
     .projection-stage { position:relative; display:block; width:100%; min-height:0; }
     .projection-seed {
-        position:absolute; top:50%; left:50%; width:5px; height:5px;
-        margin:-2.5px 0 0 -2.5px; z-index:31; opacity:0;
-        pointer-events:none; border-radius:50%; background:#eee5ff;
+        position:absolute; top:50%; left:50%; width:8px; height:8px;
+        margin:-4px 0 0 -4px; z-index:31; opacity:0;
+        pointer-events:none;
+    }
+    /* A rotated square has four equal sides. Keep rotation on the inner
+       shape so the parent can scale through both animation sequences. */
+    .projection-seed::before {
+        content:''; position:absolute; inset:0; transform:rotate(45deg);
+        background:#eee5ff;
         box-shadow:0 0 5px var(--sys-glow), 0 0 10px var(--sys-glow-subtle);
     }
     .projection-line {

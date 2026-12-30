@@ -16,7 +16,7 @@ inactive-window blur, or overlay blocks the other projections.
 
 ## Projection timeline
 
-- 0–16%: a small energy point appears at the centre.
+- 0–16%: an equal-sided diamond of energy appears at the centre.
 - 12–30%: the point becomes a thin luminous horizontal line.
 - 30–80%: the rails and window surface smoothly expand from the line.
 - 54–100%: text and controls fade into view without translation or flicker.
