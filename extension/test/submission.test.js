@@ -62,8 +62,8 @@ test.each([
     expect(showSystemWindow.mock.calls.at(-1)[1]).toBe(message);
     if (verdict === 'OK') {
         expect(showSystemWindow.mock.calls[0][1]).toContain('Estimated +200 XP');
-        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', xp: 200 });
-        expect(showSystemWindow.mock.calls.at(-1)[2]).toMatchObject({ key: 'submission-12', xp });
+        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', xp: 200, submissionReward: true });
+        expect(showSystemWindow.mock.calls.at(-1)[2]).toMatchObject({ key: 'submission-12', xp, submissionReward: true });
     }
     expect(setCachedProfile).toHaveBeenCalledWith('Mayank', fresh);
     expect(data.size).toBe(0);

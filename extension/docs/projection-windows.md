@@ -50,9 +50,12 @@ The reduced-motion preference bypasses projection and idle glitch animation.
 - Accepted submission feedback displays an explicitly provisional XP estimate,
   followed by the engine's authoritative first-solve receipt in the same window
   if still visible. Duplicate solves show +0 XP; other verdicts show themed feedback.
-  XP is not a permanent visible stat. Notifications dismiss after 6.5 seconds,
-  pause while hovered/focused/dragged or the workspace is hidden, and can be
-  dismissed using ACKNOWLEDGE or ×.
+  XP is not a permanent visible stat. XP projections (including pending
+  estimates and +0 XP) never auto-dismiss; they stay until ACKNOWLEDGE or ×.
+  Hiding/restoring the workspace preserves them. An acknowledged submission
+  reward is not recreated by later verification in the same document, though
+  profile synchronization still completes. Other transient notifications
+  dismiss after 6.5 seconds and pause while hovered/focused/dragged or hidden.
 - The development Options page has actual component previews; these do not change
   the persisted profile or contact the engine. Preview Skills Required opens the real
   skill-guide component; Replay opening restarts its projection animation.

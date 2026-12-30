@@ -7,6 +7,9 @@ import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
 import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
 
 const notices = new Map();
+// Acknowledging a submission reward is final for the current document, even
+// if its authoritative receipt arrives after the closing animation.
+const dismissedRewards = new Set();
 const infoWindows = new Map();
 let nextNoticeId = 0;
 const DISPLAY_MS = 6500;
@@ -247,20 +250,30 @@ function updateNotice(window, title, message, { color, xp, detail, explanation, 
         description.textContent = detail || message;
         content.appendChild(description);
     }
-    window.setAutoDismiss(!persistent);
+    // XP windows are acknowledgement-only, including +0 XP and the
+    // verifying state where a numeric estimate is not available yet.
+    // Once persistent, an in-place receipt/status update cannot restart
+    // the generic notification timer.
+    window.persistent ||= persistent || window.submissionReward || Number.isFinite(xp);
+    window.setAutoDismiss(!window.persistent);
 }
 
 export function showSystemWindow(title, message, options = {}) {
     const key = options.key ?? 'notice-' + ++nextNoticeId;
+    if (dismissedRewards.has(key)) return null;
     let window = notices.get(key);
     const isNew = !window;
     if (isNew) {
         window = makeWindow({
             title: 'SYSTEM ALERT',
-            onClosed: () => notices.delete(key)
+            onClosed: () => {
+                notices.delete(key);
+                if (window.submissionReward) dismissedRewards.add(key);
+            }
         });
         notices.set(key, window);
     }
+    window.submissionReward ||= options.submissionReward === true;
     updateNotice(window, title, message, options);
     if (isNew) window.open();
     return window;

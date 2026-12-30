@@ -98,8 +98,8 @@ test('acknowledging info closes only that projection and never restores it with 
     expect(xp.panel.isConnected).toBe(false);
 });
 
-test('an XP auto-dismiss timer is suspended while hidden and restarted after restoration', async () => {
-    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50 }));
+test('a non-XP auto-dismiss timer is suspended while hidden and restarted after restoration', async () => {
+    const xp = track(showSystemWindow('WRONG ANSWER', 'No XP earned.'));
     await jest.advanceTimersByTimeAsync(4000);
     await toggleWorkspace();
     await jest.advanceTimersByTimeAsync(20000);
@@ -161,4 +161,45 @@ test('information and reward acknowledgement use the same angular SYSTEM control
         expect(buttonStyles).toContain('.acknowledge:focus-visible');
         expect(buttonStyles).not.toContain('linear-gradient');
     }
+});
+
+test('XP notifications never expire, even after hiding and restoring all projections', async () => {
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50 }));
+    await jest.advanceTimersByTimeAsync(120000);
+    expect(xp.panel.isConnected).toBe(true);
+    expect(isWindowVisible(xp.panel)).toBe(true);
+    await toggleWorkspace();
+    await jest.advanceTimersByTimeAsync(120000);
+    await toggleWorkspace();
+    await jest.advanceTimersByTimeAsync(120000);
+    expect(xp.panel.isConnected).toBe(true);
+    expect(isWindowVisible(xp.panel)).toBe(true);
+    await acknowledge(xp);
+    expect(xp.panel.isConnected).toBe(false);
+});
+
+test('unestimated XP and confirmed zero XP share a persistent window even through a status update', async () => {
+    const key = 'submission-persistent-test';
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Verifying first-solve XP…', { key, submissionReward: true }));
+    await jest.advanceTimersByTimeAsync(30000);
+    expect(xp.panel.isConnected).toBe(true);
+    expect(showSystemWindow('SYNC PENDING', 'Verification pending', { key })).toBe(xp);
+    await jest.advanceTimersByTimeAsync(30000);
+    expect(xp.panel.isConnected).toBe(true);
+    expect(showSystemWindow('MONSTER DEFEATED', 'Previously defeated', { key, xp: 0, submissionReward: true })).toBe(xp);
+    await jest.advanceTimersByTimeAsync(120000);
+    expect(xp.panel.isConnected).toBe(true);
+    expect(xp.content.children.some(child => child.textContent === '+0 XP')).toBe(true);
+    await acknowledge(xp);
+    expect(xp.panel.isConnected).toBe(false);
+});
+
+test('an acknowledged submission reward is not recreated by late verification', async () => {
+    const key = 'submission-dismissed-test';
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Estimated XP', { key, xp: 50, submissionReward: true }));
+    await acknowledge(xp);
+    expect(showSystemWindow('MONSTER DEFEATED', 'Confirmed XP', { key, xp: 50, submissionReward: true })).toBeNull();
+    expect(xp.panel.isConnected).toBe(false);
+    const next = track(showSystemWindow('MONSTER DEFEATED', 'Next reward', { key: 'submission-new-test', xp: 10, submissionReward: true }));
+    expect(next.panel.isConnected).toBe(true);
 });

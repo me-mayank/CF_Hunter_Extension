@@ -83,6 +83,7 @@ async function track(intent, displayHandle) {
         let message = 'No XP earned.';
         const options = { key, color: theme.color };
         if (verdict === 'OK') {
+            options.submissionReward = true;
             const estimate = Number.isFinite(profile?.currentRating) && intent.rating
                 ? rewardXP(intent.rating, profile.currentRating) : null;
             message = estimate !== null ? 'Estimated +' + estimate + ' XP · verifying first solve' : 'Verifying first-solve XP…';
@@ -102,7 +103,7 @@ async function track(intent, displayHandle) {
                 if (announce && receipt.verdict === 'OK') {
                     showSystemWindow(CF_VERDICT_MAPPING.OK.text,
                         receipt.xp ? '+' + Number(receipt.xp) + ' XP' : 'Previously defeated · +0 XP',
-                        { key, xp: Number(receipt.xp), color: CF_VERDICT_MAPPING.OK.color,
+                        { key, xp: Number(receipt.xp), submissionReward: true, color: CF_VERDICT_MAPPING.OK.color,
                             detail: receipt.xp ? 'Reward confirmed · first solve' : 'Previously defeated' });
                 } else if (announce && intent.verdict === 'OK') {
                     showSystemWindow('VERDICT UPDATED', 'No XP earned.', { key, color: 'var(--sys-color-danger)' });
