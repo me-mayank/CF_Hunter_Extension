@@ -46,3 +46,11 @@ test.each([
         expect(shadow.getElementById('btn-info').hidden).toBe(true);
     }
 });
+
+test('header actions use the legible violet foreground while decorative markers retain the original colours', () => {
+    const { shadowRoot } = new SystemHeader('THREAT ANALYSIS');
+    expect(shadowRoot.innerHTML).toMatch(/\.minimize-btn\s*\{[^}]*color: var\(--sys-text-violet\)/);
+    expect(shadowRoot.innerHTML).toMatch(/\.support-btn\s*\{[^}]*color: var\(--sys-text-violet\)/);
+    expect(shadowRoot.innerHTML).toMatch(/\.system-icon\s*\{[^}]*background: var\(--sys-frame-primary\)/);
+    expect(shadowRoot.innerHTML).toMatch(/\.control-node\s*\{[^}]*background: var\(--sys-frame-secondary\)/);
+});

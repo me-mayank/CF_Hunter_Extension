@@ -85,7 +85,7 @@ export class SystemHeader {
                 }
 
                 .minimize-btn {
-                    color: var(--sys-frame-secondary);
+                    color: var(--sys-text-violet);
                     background: none;
                     border: none;
                     font-family: monospace;
@@ -99,13 +99,13 @@ export class SystemHeader {
                     z-index: 1000;
                 }
 
-                .minimize-btn:hover {
-                    color: var(--sys-frame-primary);
+                .minimize-btn:hover, .minimize-btn:focus-visible {
+                    color: var(--sys-text);
                     text-shadow: 0 0 10px var(--sys-glow);
                 }
 
                 .support-btn {
-                    color: var(--sys-frame-secondary);
+                    color: var(--sys-text-violet);
                     background: none;
                     border: none;
                     cursor: pointer;
@@ -121,9 +121,10 @@ export class SystemHeader {
 
                 .actions { display:flex; align-items:center; justify-content:flex-end; gap:4px; min-width:0; }
                 .actions [hidden] { display:none; }
-                .info-btn { border:0; background:transparent; color:var(--sys-glow);
+                .info-btn { border:0; background:transparent; color:var(--sys-text-violet);
                     font:14px var(--sys-font-secondary); cursor:pointer; padding:0; width:28px; flex:0 0 28px; }
-                .info-btn:hover { text-shadow:0 0 10px var(--sys-glow); }
+                .info-btn:hover, .info-btn:focus-visible { color:var(--sys-text); text-shadow:0 0 10px var(--sys-glow); }
+                .actions button:focus-visible { outline:1px solid var(--sys-text-violet); outline-offset:2px; }
                 @media(max-width:650px) { .controls { display:none; } .title { letter-spacing:1px; } }
                 .support-btn svg {
                     width: 20px;
@@ -132,8 +133,8 @@ export class SystemHeader {
                     transition: all 0.3s ease;
                 }
 
-                .support-btn:hover {
-                    color: var(--sys-frame-primary);
+                .support-btn:hover, .support-btn:focus-visible {
+                    color: var(--sys-text);
                 }
 
                 .support-btn:hover svg {

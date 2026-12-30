@@ -15,7 +15,7 @@ export function renderManaGauge(currentMana, peakMana, color = 'var(--sys-color-
             <div style="display: flex; justify-content: space-between; align-items: flex-end; padding: 0 2px;">
                 <div class="sys-label" style="font-size: 14px; display: flex; align-items: center;">MANA POWER${infoBtnHtml}</div>
                 <div style="display: flex; gap: 8px; align-items: baseline;">
-                    <div class="sys-value" style="color: ${color}; font-size: 18px;">${Math.floor(currentMana)}</div>
+                    <div class="sys-value" style="color: var(--sys-mana-value, ${color}); font-size: 18px;">${Math.floor(currentMana)}</div>
                     ${rightLabelHtml}
                 </div>
             </div>

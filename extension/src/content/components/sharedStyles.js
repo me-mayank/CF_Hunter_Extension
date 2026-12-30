@@ -26,6 +26,8 @@ export const systemTokens = `
         --sys-font-secondary: 'Rajdhani', 'Share Tech Mono', monospace;
         
         --sys-text: #e0f2fe;
+        /* Legible violet foreground; the saturated purple remains for rails and effects. */
+        --sys-text-violet: #D7A8FF;
         --sys-text-muted: #8092A7;
         --sys-text-label: #C7D4DF;
         --sys-text-alert: #FF6666;
