@@ -7,12 +7,11 @@ import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
 import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
 
 const notices = new Map();
-// Acknowledging a submission reward is final for the current document, even
+// Acknowledging a submission notice is final for the current document, even
 // if its authoritative receipt arrives after the closing animation.
-const dismissedRewards = new Set();
+const dismissedSubmissions = new Set();
 const infoWindows = new Map();
 let nextNoticeId = 0;
-const DISPLAY_MS = 6500;
 
 function makeWindow({ title, onClosed, info = false }) {
     // Use the actual HUD shell, not a second approximation of its visual style.
@@ -25,36 +24,16 @@ function makeWindow({ title, onClosed, info = false }) {
     panel.setAttribute('role', info ? 'dialog' : 'region');
     panel.setAttribute('aria-label', title);
 
-    let timer;
+    // Every SYSTEM projection is explicitly dismissed by its own controls.
+    // No automatic close timer, even for failed verdicts or level-up notices.
     let closing = false;
-    let paused = false;
-    let dragging = false;
-    let autoDismiss = false;
-    let shown = false;
     const close = async () => {
         if (closing) return;
         closing = true;
-        clearTimeout(timer);
         onClosed?.();
         try { await setWindowOpen(panel, false); }
         catch { /* animation may be interrupted by navigation */ }
         finally { unregisterWindow(panel); panel.remove(); }
-    };
-    const restartTimer = () => {
-        clearTimeout(timer);
-        if (autoDismiss && shown && !paused && !closing) timer = setTimeout(close, DISPLAY_MS);
-    };
-    const setAutoDismiss = enabled => {
-        autoDismiss = enabled;
-        restartTimer();
-    };
-    const onVisibilityChange = visible => {
-        shown = visible;
-        // Hiding the workspace suspends notification lifetime. On restoration,
-        // the user has a fresh reading interval before automatic dismissal.
-        if (!visible) dragging = false;
-        paused = visible && (panel.matches(':hover') || panel.matches(':focus-within'));
-        restartTimer();
     };
     const body = document.createElement('div');
     const shadow = body.attachShadow({ mode: 'open' });
@@ -192,43 +171,25 @@ function makeWindow({ title, onClosed, info = false }) {
             setTimeout(() => content.classList.remove('glitching'), 220);
         }
     };
-    const refreshPause = () => {
-        paused = dragging || panel.matches(':hover') || panel.matches(':focus-within');
-        restartTimer();
-    };
-    enableDragging(panel, header.grip, () => {
-        dragging = true;
-        refreshPause();
-        glitch();
-    }, () => {
-        dragging = false;
-        refreshPause();
-    });
-    if (!info) {
-        panel.addEventListener('pointerenter', () => { paused = true; clearTimeout(timer); });
-        panel.addEventListener('pointerleave', refreshPause);
-        panel.addEventListener('focusin', () => { paused = true; clearTimeout(timer); });
-        panel.addEventListener('focusout', () => queueMicrotask(refreshPause));
-    }
+    enableDragging(panel, header.grip, glitch);
     let opening;
     function replay() {
         opening = replayWindow(panel);
-        restartTimer();
         return opening;
     }
     function open() {
-        opening = registerWindow(panel, { onVisibilityChange });
+        opening = registerWindow(panel);
         return opening;
     }
     return {
-        panel, content, close, setAutoDismiss, open, setExplanation, replay,
+        panel, content, close, open, setExplanation, replay,
         glitchAfterOpening: () => (opening || Promise.resolve()).then(() => {
             if (!closing && isWindowVisible(panel)) glitch();
         })
     };
 }
 
-function updateNotice(window, title, message, { color, xp, detail, explanation, persistent = false } = {}) {
+function updateNotice(window, title, message, { color, xp, detail, explanation } = {}) {
     window.setExplanation(explanation);
     const content = window.content;
     content.replaceChildren();
@@ -250,17 +211,12 @@ function updateNotice(window, title, message, { color, xp, detail, explanation, 
         description.textContent = detail || message;
         content.appendChild(description);
     }
-    // XP windows are acknowledgement-only, including +0 XP and the
-    // verifying state where a numeric estimate is not available yet.
-    // Once persistent, an in-place receipt/status update cannot restart
-    // the generic notification timer.
-    window.persistent ||= persistent || window.submissionReward || Number.isFinite(xp);
-    window.setAutoDismiss(!window.persistent);
+
 }
 
 export function showSystemWindow(title, message, options = {}) {
     const key = options.key ?? 'notice-' + ++nextNoticeId;
-    if (dismissedRewards.has(key)) return null;
+    if (dismissedSubmissions.has(key)) return null;
     let window = notices.get(key);
     const isNew = !window;
     if (isNew) {
@@ -268,12 +224,12 @@ export function showSystemWindow(title, message, options = {}) {
             title: 'SYSTEM ALERT',
             onClosed: () => {
                 notices.delete(key);
-                if (window.submissionReward) dismissedRewards.add(key);
+                if (window.submissionNotice) dismissedSubmissions.add(key);
             }
         });
         notices.set(key, window);
     }
-    window.submissionReward ||= options.submissionReward === true;
+    window.submissionNotice ||= options.submissionNotice === true;
     updateNotice(window, title, message, options);
     if (isNew) window.open();
     return window;
@@ -361,9 +317,9 @@ export function registerProjectionPreviews() {
         getBackendMode().then(mode => {
             if (mode === 'production') { respond({ ok: false }); return; }
             const xp = () => showSystemWindow(CF_VERDICT_MAPPING.OK.text, 'Preview only',
-                { key: 'preview-xp', persistent: true, xp: 50, detail: 'Preview · first solve', color: CF_VERDICT_MAPPING.OK.color });
+                { key: 'preview-xp', xp: 50, detail: 'Preview · first solve', color: CF_VERDICT_MAPPING.OK.color });
             const level = () => showSystemWindow('LEVEL UP', 'Preview · Hunter Level 12 → 13',
-                { key: 'preview-level', persistent: true, color: 'var(--sys-color-level)' });
+                { key: 'preview-level', color: 'var(--sys-color-level)' });
             switch (request.action) {
                 case 'xp': xp(); break;
                 case 'level': level(); break;

@@ -85,7 +85,7 @@ function acknowledge(projection) {
 
 test('acknowledging info closes only that projection and never restores it with the shortcut', async () => {
     const info = track(showSystemInfo('HUNTER LEVEL', 'Level details'));
-    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50, persistent: true }));
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50 }));
     await acknowledge(info);
     expect(info.panel.isConnected).toBe(false);
     expect(info.panel.animate.mock.calls.at(-1)[1].duration).toBe(PROJECTION_CLOSE_MS);
@@ -98,19 +98,25 @@ test('acknowledging info closes only that projection and never restores it with 
     expect(xp.panel.isConnected).toBe(false);
 });
 
-test('a non-XP auto-dismiss timer is suspended while hidden and restarted after restoration', async () => {
-    const xp = track(showSystemWindow('WRONG ANSWER', 'No XP earned.'));
-    await jest.advanceTimersByTimeAsync(4000);
+test.each([
+    'WRONG ANSWER', 'TIME LIMIT EXCEEDED', 'RUNTIME ERROR',
+    'COMPILATION ERROR', 'LEVEL UP', 'HUNTER SYNC'
+])('%s persists indefinitely, including after hiding and restoring the workspace', async title => {
+    const notice = track(showSystemWindow(title, 'System notification'));
+    expect(jest.getTimerCount()).toBe(0);
+    await jest.advanceTimersByTimeAsync(600000);
+    expect(notice.panel.isConnected).toBe(true);
+    expect(isWindowVisible(notice.panel)).toBe(true);
     await toggleWorkspace();
-    await jest.advanceTimersByTimeAsync(20000);
-    expect(xp.panel.isConnected).toBe(true);
-    expect(xp.panel.style.visibility).toBe('hidden');
+    await jest.advanceTimersByTimeAsync(600000);
+    expect(notice.panel.isConnected).toBe(true);
+    expect(notice.panel.style.visibility).toBe('hidden');
     await toggleWorkspace();
-    expect(xp.panel.style.visibility).toBe('visible');
-    await jest.advanceTimersByTimeAsync(6499);
-    expect(xp.panel.isConnected).toBe(true);
-    await jest.advanceTimersByTimeAsync(1);
-    expect(xp.panel.isConnected).toBe(false);
+    expect(notice.panel.style.visibility).toBe('visible');
+    await jest.advanceTimersByTimeAsync(600000);
+    expect(notice.panel.isConnected).toBe(true);
+    await acknowledge(notice);
+    expect(notice.panel.isConnected).toBe(false);
 });
 
 test('a new confirmed notification received during global hide stays hidden until restored', async () => {
@@ -146,7 +152,7 @@ test('skills guide has all six specialties with a single readable scroll region 
 
 test('information and reward acknowledgement use the same angular SYSTEM control', () => {
     const info = track(showSystemInfo('HUNTER LEVEL', 'Level details'));
-    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50, persistent: true }));
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50 }));
     for (const projection of [info, xp]) {
         const html = projection.panel.children[0].shadowRoot.innerHTML;
         const buttonStyles = html.slice(html.indexOf('            .acknowledge {'), html.indexOf('            .glitching {'));
@@ -180,13 +186,13 @@ test('XP notifications never expire, even after hiding and restoring all project
 
 test('unestimated XP and confirmed zero XP share a persistent window even through a status update', async () => {
     const key = 'submission-persistent-test';
-    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Verifying first-solve XP…', { key, submissionReward: true }));
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Verifying first-solve XP…', { key, submissionNotice: true }));
     await jest.advanceTimersByTimeAsync(30000);
     expect(xp.panel.isConnected).toBe(true);
     expect(showSystemWindow('SYNC PENDING', 'Verification pending', { key })).toBe(xp);
     await jest.advanceTimersByTimeAsync(30000);
     expect(xp.panel.isConnected).toBe(true);
-    expect(showSystemWindow('MONSTER DEFEATED', 'Previously defeated', { key, xp: 0, submissionReward: true })).toBe(xp);
+    expect(showSystemWindow('MONSTER DEFEATED', 'Previously defeated', { key, xp: 0, submissionNotice: true })).toBe(xp);
     await jest.advanceTimersByTimeAsync(120000);
     expect(xp.panel.isConnected).toBe(true);
     expect(xp.content.children.some(child => child.textContent === '+0 XP')).toBe(true);
@@ -196,10 +202,24 @@ test('unestimated XP and confirmed zero XP share a persistent window even throug
 
 test('an acknowledged submission reward is not recreated by late verification', async () => {
     const key = 'submission-dismissed-test';
-    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Estimated XP', { key, xp: 50, submissionReward: true }));
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Estimated XP', { key, xp: 50, submissionNotice: true }));
     await acknowledge(xp);
-    expect(showSystemWindow('MONSTER DEFEATED', 'Confirmed XP', { key, xp: 50, submissionReward: true })).toBeNull();
+    expect(showSystemWindow('MONSTER DEFEATED', 'Confirmed XP', { key, xp: 50, submissionNotice: true })).toBeNull();
     expect(xp.panel.isConnected).toBe(false);
-    const next = track(showSystemWindow('MONSTER DEFEATED', 'Next reward', { key: 'submission-new-test', xp: 10, submissionReward: true }));
+    const next = track(showSystemWindow('MONSTER DEFEATED', 'Next reward', { key: 'submission-new-test', xp: 10, submissionNotice: true }));
     expect(next.panel.isConnected).toBe(true);
+});
+
+test('Wrong Answer stays open through sync updates and does not return after acknowledgement', async () => {
+    const options = { key: 'submission-wa-persistence-test', submissionNotice: true };
+    const wa = track(showSystemWindow('ATTACK MISSED', 'No XP earned.', options));
+    await jest.advanceTimersByTimeAsync(600000);
+    expect(wa.panel.isConnected).toBe(true);
+    expect(showSystemWindow('SYNC PENDING', 'Verification will retry', options)).toBe(wa);
+    await jest.advanceTimersByTimeAsync(600000);
+    expect(wa.panel.isConnected).toBe(true);
+    expect(jest.getTimerCount()).toBe(0);
+    await acknowledge(wa);
+    expect(showSystemWindow('HUNTER SYNC', 'Late update', options)).toBeNull();
+    expect(wa.panel.isConnected).toBe(false);
 });

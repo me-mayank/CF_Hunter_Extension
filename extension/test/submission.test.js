@@ -60,10 +60,11 @@ test.each([
     await new Promise(resolve => setImmediate(resolve));
     expect(sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 12 });
     expect(showSystemWindow.mock.calls.at(-1)[1]).toBe(message);
+    expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', submissionNotice: true });
     if (verdict === 'OK') {
         expect(showSystemWindow.mock.calls[0][1]).toContain('Estimated +200 XP');
-        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', xp: 200, submissionReward: true });
-        expect(showSystemWindow.mock.calls.at(-1)[2]).toMatchObject({ key: 'submission-12', xp, submissionReward: true });
+        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', xp: 200, submissionNotice: true });
+        expect(showSystemWindow.mock.calls.at(-1)[2]).toMatchObject({ key: 'submission-12', xp, submissionNotice: true });
     }
     expect(setCachedProfile).toHaveBeenCalledWith('Mayank', fresh);
     expect(data.size).toBe(0);
@@ -165,7 +166,7 @@ test('a WA appears immediately from the live DOM even if the Codeforces API hang
         page.mutate();
         await flushTasks();
         expect(showSystemWindow).toHaveBeenCalledTimes(1);
-        expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('ATTACK MISSED'), 'No XP earned.', expect.objectContaining({ key: 'submission-42' }));
+        expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('ATTACK MISSED'), 'No XP earned.', expect.objectContaining({ key: 'submission-42', submissionNotice: true }));
         expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 42 });
         expect(page.data.size).toBe(0);
     } finally { page.cleanup(); }

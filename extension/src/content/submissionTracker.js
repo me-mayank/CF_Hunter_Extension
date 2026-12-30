@@ -263,13 +263,12 @@ async function track(intent, displayHandle, allowNewFinal) {
     const verdict = intent.verdict || await awaitVerdict(intent, allowNewFinal);
     if (!verdict) return;
     const profilePromise = getCachedProfile(displayHandle).catch(() => null);
-    const key = 'submission-' + intent.id;
+    const noticeOptions = { key: 'submission-' + intent.id, submissionNotice: true };
     if (!intent.verdict) {
         const theme = CF_VERDICT_MAPPING[verdict] || CF_VERDICT_MAPPING.UNKNOWN;
         let message = 'No XP earned.';
-        const options = { key, color: theme.color };
+        const options = { ...noticeOptions, color: theme.color };
         if (verdict === 'OK') {
-            options.submissionReward = true;
             const profile = await profilePromise;
             const estimate = Number.isFinite(profile?.currentRating) && intent.rating
                 ? rewardXP(intent.rating, profile.currentRating) : null;
@@ -291,10 +290,10 @@ async function track(intent, displayHandle, allowNewFinal) {
                 if (announce && receipt.verdict === 'OK') {
                     showSystemWindow(CF_VERDICT_MAPPING.OK.text,
                         receipt.xp ? '+' + Number(receipt.xp) + ' XP' : 'Previously defeated · +0 XP',
-                        { key, xp: Number(receipt.xp), submissionReward: true, color: CF_VERDICT_MAPPING.OK.color,
+                        { ...noticeOptions, xp: Number(receipt.xp), color: CF_VERDICT_MAPPING.OK.color,
                             detail: receipt.xp ? 'Reward confirmed · first solve' : 'Previously defeated' });
                 } else if (announce && intent.verdict === 'OK') {
-                    showSystemWindow('VERDICT UPDATED', 'No XP earned.', { key, color: 'var(--sys-color-danger)' });
+                    showSystemWindow('VERDICT UPDATED', 'No XP earned.', { ...noticeOptions, color: 'var(--sys-color-danger)' });
                 }
                 const fresh = await chrome.runtime.sendMessage({ type: 'GET_HUNTER', handle: intent.handle });
                 if (fresh?.ok) {
@@ -302,18 +301,18 @@ async function track(intent, displayHandle, allowNewFinal) {
                     await setCachedProfile(displayHandle, fresh.data);
                 }
             } else {
-                showSystemWindow('REWARD STATUS', 'Submission outside recent verification history.', { key });
+                showSystemWindow('REWARD STATUS', 'Submission outside recent verification history.', noticeOptions);
             }
             clearIntent(intent);
             return;
         }
         if (response?.reason === 'NOT_FOUND') {
-            showSystemWindow('HUNTER SYNC', 'Open your Hunter profile to register or check your backend connection.', { key });
+            showSystemWindow('HUNTER SYNC', 'Open your Hunter profile to register or check your backend connection.', noticeOptions);
             clearIntent(intent);
             return;
         }
     }
-    showSystemWindow('SYNC PENDING', 'Verification will retry on your next Codeforces page.', { key });
+    showSystemWindow('SYNC PENDING', 'Verification will retry on your next Codeforces page.', noticeOptions);
 }
 
 export function startSubmissionTracker() {

@@ -54,12 +54,12 @@ The reduced-motion preference bypasses projection and idle glitch animation.
   class changes); a visible final verdict does not wait for the API fallback.
   The tracker also watches successive submissions and personal submission
   tables without replaying final historical rows.
-  XP is not a permanent visible stat. XP projections (including pending
-  estimates and +0 XP) never auto-dismiss; they stay until ACKNOWLEDGE or ×.
+  XP is not a permanent visible stat. All SYSTEM notifications, including
+  failed verdicts, pending/confirmed rewards, level-up and synchronization
+  messages, remain open until ACKNOWLEDGE or ×. There is no expiry timer.
   Hiding/restoring the workspace preserves them. An acknowledged submission
-  reward is not recreated by later verification in the same document, though
-  profile synchronization still completes. Other transient notifications
-  dismiss after 6.5 seconds and pause while hovered/focused/dragged or hidden.
+  notice is not recreated by later verification in the same document, though
+  profile synchronization still completes.
 - The development Options page has actual component previews; these do not change
   the persisted profile or contact the engine. Preview Skills Required opens the real
   skill-guide component; Replay opening restarts its projection animation.
