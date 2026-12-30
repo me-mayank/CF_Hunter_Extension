@@ -1,5 +1,5 @@
 import { getBackendMode } from '../shared/constants.js';
-import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission } from '../api/hunterApiClient.js';
+import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission, getRewardPreview } from '../api/hunterApiClient.js';
 
 console.log("Hunter System: Service Worker loaded.");
 
@@ -36,6 +36,10 @@ async function claimNotification({ handle, id, phase }) {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.type === 'CLAIM_NOTIFICATION') {
         claimNotification(request).then(sendResponse, () => sendResponse(false));
+        return true;
+    }
+    if (request.type === 'PREVIEW_REWARD') {
+        getRewardPreview(request.handle, request.contest, request.index).then(sendResponse);
         return true;
     }
     if (request.type === 'SYNC_SUBMISSION') {

@@ -51,3 +51,10 @@ export async function healthz() {
 export async function syncSubmission(handle, id) {
     return fetchWithColdStartDetection(`${await backendURL()}/hunter/${encodeURIComponent(handle)}/submissions/${Number(id)}`, { method: 'POST' });
 }
+
+export async function getRewardPreview(handle, contest, index) {
+    return fetchWithColdStartDetection(
+        `${await backendURL()}/hunter/${encodeURIComponent(handle)}/reward-preview/${encodeURIComponent(contest)}/${encodeURIComponent(index)}`,
+        { signal: AbortSignal.timeout(45000) }
+    );
+}

@@ -186,7 +186,7 @@ test('XP notifications never expire, even after hiding and restoring all project
 
 test('unestimated XP and confirmed zero XP share a persistent window even through a status update', async () => {
     const key = 'submission-persistent-test';
-    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Verifying first-solve XP…', { key, submissionNotice: true }));
+    const xp = track(showSystemWindow('MONSTER DEFEATED', '', { key, submissionNotice: true }));
     await jest.advanceTimersByTimeAsync(30000);
     expect(xp.panel.isConnected).toBe(true);
     expect(showSystemWindow('SYNC PENDING', 'Verification pending', { key })).toBe(xp);

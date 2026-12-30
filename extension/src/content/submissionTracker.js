@@ -1,4 +1,4 @@
-import { rewardXP } from '../runtime/rewardXP.js';
+import { getRewardPreview, saveRewardPreview, hunterRatingFrom, estimateReward } from '../storage/rewardPreview.js';
 import { CF_VERDICT_MAPPING } from '../shared/constants.js';
 import { getCachedProfile, setCachedProfile } from '../storage/profileCache.js';
 import { scrapeLoggedInHandle } from './scrapers/profileScraper.js';
@@ -7,6 +7,7 @@ import { showSystemWindow, checkMilestones } from './hud/systemWindows.js';
 
 const storageKey = 'cfHunter.submission.v1';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const pendingLookups = new WeakMap();
 const rowSelector = 'tr[data-submission-id]';
 const verdictSelector = '[submissionverdict], .status-verdict-cell, .verdict-cell, .submissionVerdictWrapper, .verdict-format-judged, .verdict-accepted, .verdict-rejected, .verdict-waiting';
 const pendingCodes = new Set(['TESTING', 'RUNNING', 'QUEUED', 'IN_QUEUE', 'PENDING', 'PRETESTS_PASSED']);
@@ -65,18 +66,72 @@ function problemPath(pathname) {
     return match ? { contest: match[1] || match[3], index: (match[2] || match[4]).toUpperCase() } : null;
 }
 
-function matchesProblemRow(row, intent) {
-    if (!intent.contest && !intent.index) return false;
-    const links = [...(row.querySelectorAll?.('a[href*="/problem/"]') || [])];
+function rowProblems(row) {
+    const links = [...(row?.querySelectorAll?.('a[href*="/problem/"]') || [])];
     const problems = links.map(link => {
         try { return problemPath(new URL(link.href, location.origin).pathname); }
         catch { return null; }
     }).filter(Boolean);
     // The current problem's own recent-submissions table may omit a problem link.
     if (!problems.length && problemPath(location.pathname)) problems.push(problemPath(location.pathname));
-    return problems.some(problem =>
+    return problems;
+}
+
+function matchesProblemRow(row, intent) {
+    if (!intent.contest && !intent.index) return false;
+    return rowProblems(row).some(problem =>
         (!intent.contest || problem.contest === String(intent.contest)) &&
         (!intent.index || problem.index === String(intent.index).toUpperCase()));
+}
+
+function fillProblem(intent, problem) {
+    if (!problem) return;
+    if (!intent.contest && (problem.contest || problem.contestId)) intent.contest = String(problem.contest || problem.contestId);
+    if (!intent.index && problem.index) intent.index = problem.index.toUpperCase();
+}
+
+function primeRewardPreview(handle, displayHandle) {
+    const problem = problemPath(location.pathname);
+    if (!problem) return;
+    const identity = { handle, ...problem };
+    const { rating } = scrapeProblem();
+    const alreadySolved = statusRows().some(row =>
+        ownsRow(row, handle) && matchesProblemRow(row, identity) && readVerdict(row) === 'OK');
+    saveRewardPreview(identity, {
+        ...(Number.isFinite(rating) && rating > 0 ? { problemRating: rating } : {}),
+        ...(alreadySolved ? { alreadySolved: true } : {})
+    });
+    // Prepare the numeric estimate before the submission. This does not
+    // await, register, or modify the backend. A missing cache can be filled
+    // from the read-only preflight or Codeforces itself during problem solving.
+    getCachedProfile(displayHandle).then(async profile => {
+        const hunterRating = hunterRatingFrom(profile);
+        if (hunterRating !== null) {
+            saveRewardPreview(identity, { hunterRating });
+            return;
+        }
+        const url = new URL('/api/user.info', location.origin);
+        url.searchParams.set('handles', handle);
+        const response = await fetch(url, { signal: AbortSignal.timeout(6000) });
+        const body = await response.json();
+        if (body.status === 'OK' && body.result?.[0]) {
+            const rating = body.result[0].rating ?? 0;
+            if (Number.isFinite(rating)) saveRewardPreview(identity, { hunterRating: rating });
+        }
+    }).catch(() => {});
+    // Start the read-ahead independently; a cold/offline server never
+    // prevents an immediate local preview on AC.
+    const cached = getRewardPreview(identity);
+    if (cached?.checkedAt && Date.now() - cached.checkedAt < 300000) return;
+    chrome.runtime.sendMessage({ type: 'PREVIEW_REWARD', ...identity }).then(response => {
+        const data = response?.ok && response.data;
+        if (!data || !('alreadySolved' in data)) return;
+        saveRewardPreview(identity, {
+            ...(Number.isFinite(data.currentRating) ? { hunterRating: data.currentRating } : {}),
+            ...(typeof data.alreadySolved === 'boolean' ? { alreadySolved: data.alreadySolved } : {}),
+            checkedAt: Date.now()
+        });
+    }).catch(() => {});
 }
 
 function readStoredIntent() {
@@ -137,6 +192,11 @@ function rememberForm(handle, launch) {
             index, rating: scrapeProblem().rating,
             afterId: statusRows().reduce((max, row) => Math.max(max, rowId(row) || 0), 0)
         };
+        const preview = getRewardPreview(intent);
+        if (!Number.isFinite(intent.rating) && Number.isFinite(preview?.problemRating)) intent.rating = preview.problemRating;
+        // Freeze pre-submission solved evidence: a delayed preflight may
+        // observe the very solve currently being judged.
+        intent.rewardHint = { alreadySolved: preview?.alreadySolved === true, hunterRating: preview?.hunterRating };
         saveIntent(intent, true);
         // Some submissions are handled in-place instead of navigating.
         launch(intent, true);
@@ -222,6 +282,7 @@ export function awaitVerdict(intent, allowNewFinal = false) {
             }
             if (!intent.id) return;
             const row = findStatusRow(intent.id);
+            if (row && (!intent.contest || !intent.index)) fillProblem(intent, rowProblems(row)[0]);
             const verdict = readVerdict(row);
             if (verdict) finish(verdict);
         };
@@ -229,12 +290,16 @@ export function awaitVerdict(intent, allowNewFinal = false) {
             if (done) return;
             inspectDOM();
             if (done) return;
-            const rows = await recentSubmissions(intent.handle).catch(() => []);
+            const lookup = recentSubmissions(intent.handle).catch(() => []);
+            pendingLookups.set(intent, lookup);
+            const rows = await lookup;
             if (done) return;
             const sub = intent.id ? rows.find(s => s.id === intent.id) : matchSubmission(rows, intent);
             if (sub) {
                 intent.id = sub.id;
-                intent.rating = sub.problem.rating || intent.rating;
+                fillProblem(intent, sub.problem);
+                if (Number.isFinite(sub.problem?.rating)) intent.rating = sub.problem.rating;
+                else if (sub.problem && !Number.isFinite(intent.rating)) intent.unrated = true;
                 saveIntent(intent);
                 inspectDOM();
                 if (done) return;
@@ -264,40 +329,103 @@ async function track(intent, displayHandle, allowNewFinal) {
     if (!verdict) return;
     const profilePromise = getCachedProfile(displayHandle).catch(() => null);
     const noticeOptions = { key: 'submission-' + intent.id, submissionNotice: true };
+    let receiptSettled = false;
     if (!intent.verdict) {
         const theme = CF_VERDICT_MAPPING[verdict] || CF_VERDICT_MAPPING.UNKNOWN;
         let message = 'No XP earned.';
         const options = { ...noticeOptions, color: theme.color };
         if (verdict === 'OK') {
-            const profile = await profilePromise;
-            const estimate = Number.isFinite(profile?.currentRating) && intent.rating
-                ? rewardXP(intent.rating, profile.currentRating) : null;
-            message = estimate !== null ? 'Estimated +' + estimate + ' XP · verifying first solve' : 'Verifying first-solve XP…';
-            if (estimate !== null) Object.assign(options, { xp: estimate, detail: 'Estimated · verifying first solve' });
+            const preview = getRewardPreview(intent);
+            const input = {
+                alreadySolved: intent.rewardHint ? intent.rewardHint.alreadySolved : preview?.alreadySolved,
+                problemRating: Number.isFinite(intent.rating) ? intent.rating : preview?.problemRating,
+                hunterRating: intent.rewardHint?.hunterRating ?? preview?.hunterRating,
+                unrated: intent.unrated === true && !Number.isFinite(intent.rating) && !Number.isFinite(preview?.problemRating)
+            };
+            let estimate = estimateReward(input);
+            if (estimate === null && Number.isFinite(input.problemRating)) {
+                // The fallback is a local extension-cache read, not a
+                // network request. A prepared estimate skips even this wait.
+                input.hunterRating = hunterRatingFrom(await Promise.race([profilePromise, sleep(100).then(() => null)]));
+                estimate = estimateReward(input);
+            }
+            // Show AC immediately even if there is no safe numeric estimate
+            // (for example a submission from another tab with no difficulty).
+            message = estimate === null ? '' : '+' + estimate + ' XP';
+            if (estimate !== null) {
+                Object.assign(options, { xp: estimate, detail: input.alreadySolved ? 'Previously defeated' : 'Estimated' });
+            }
+            if (await claim(intent, 'verdict')) {
+                showSystemWindow(theme.text, message, options);
+                if (estimate !== null) intent.predictedXP = estimate;
+                else {
+                    // No problem-opening snapshot (e.g. status page opened
+                    // separately). Render the verdict now, then fill in the
+                    // estimate from the live submission metadata if possible.
+                    // Reuse any in-flight lookup rather than issuing a second
+                    // Codeforces request for a verdict we have just observed.
+                    const metadata = pendingLookups.get(intent) || recentSubmissions(intent.handle).catch(() => []);
+                    Promise.all([profilePromise, metadata]).then(([profile, rows]) => {
+                        if (receiptSettled) return;
+                        const submission = rows.find(row => row.id === intent.id);
+                        const problem = submission?.problem;
+                        if (!problem) return;
+                        fillProblem(intent, problem);
+                        const xp = estimateReward({
+                            alreadySolved: input.alreadySolved,
+                            hunterRating: input.hunterRating ?? hunterRatingFrom(profile),
+                            problemRating: problem.rating,
+                            unrated: problem.rating === undefined || problem.rating === null
+                        });
+                        if (xp === null) return;
+                        const result = showSystemWindow(theme.text, '+' + xp + ' XP',
+                            { ...options, xp, detail: input.alreadySolved ? 'Previously defeated' : 'Estimated' });
+                        if (result !== null) {
+                            intent.predictedXP = xp;
+                            saveIntent(intent);
+                        }
+                    }).catch(() => {});
+                }
+            }
+        } else if (await claim(intent, 'verdict')) {
+            showSystemWindow(theme.text, message, options);
         }
-        if (await claim(intent, 'verdict')) showSystemWindow(theme.text, message, options);
         intent.verdict = verdict;
         saveIntent(intent);
     }
-    const profile = await profilePromise;
     for (const delay of [0, 2500, 5000, 10000, 20000, 40000, 60000]) {
         if (delay) await sleep(delay);
         const response = await chrome.runtime.sendMessage({ type: 'SYNC_SUBMISSION', handle: intent.handle, id: intent.id });
         if (response?.ok) {
+            receiptSettled = true;
             const receipt = response.data;
             if (receipt.status === 'VERIFIED' && receipt.id === intent.id) {
                 const announce = await claim(intent, 'verified');
-                if (announce && receipt.verdict === 'OK') {
-                    showSystemWindow(CF_VERDICT_MAPPING.OK.text,
-                        receipt.xp ? '+' + Number(receipt.xp) + ' XP' : 'Previously defeated · +0 XP',
-                        { ...noticeOptions, xp: Number(receipt.xp), color: CF_VERDICT_MAPPING.OK.color,
-                            detail: receipt.xp ? 'Reward confirmed · first solve' : 'Previously defeated' });
+                if (receipt.verdict === 'OK') {
+                    saveRewardPreview(intent, { alreadySolved: true });
+                    const actual = Number(receipt.xp);
+                    if (announce) {
+                        const result = showSystemWindow(CF_VERDICT_MAPPING.OK.text,
+                            actual ? '+' + actual + ' XP' : 'Previously defeated · +0 XP',
+                            { ...noticeOptions, xp: actual, color: CF_VERDICT_MAPPING.OK.color,
+                                detail: actual ? 'Reward confirmed · first solve' : 'Previously defeated' });
+                        // Do not reopen an acknowledged estimate if it was
+                        // correct. If it was wrong, the correction matters.
+                        if (result === null && Number.isFinite(intent.predictedXP) && intent.predictedXP !== actual) {
+                            showSystemWindow('XP CORRECTION', actual ? 'Reward adjusted from +' + intent.predictedXP + ' XP' : 'Previously defeated · estimated XP does not count',
+                                { ...noticeOptions, key: noticeOptions.key + '-correction', xp: actual });
+                        }
+                    }
                 } else if (announce && intent.verdict === 'OK') {
-                    showSystemWindow('VERDICT UPDATED', 'No XP earned.', { ...noticeOptions, color: 'var(--sys-color-danger)' });
+                    const result = showSystemWindow('VERDICT UPDATED', 'No XP earned.', { ...noticeOptions, color: 'var(--sys-color-danger)' });
+                    if (result === null && intent.predictedXP > 0) {
+                        showSystemWindow('XP CORRECTION', 'Verdict changed · estimated XP does not count',
+                            { ...noticeOptions, key: noticeOptions.key + '-correction', xp: 0, color: 'var(--sys-color-danger)' });
+                    }
                 }
                 const fresh = await chrome.runtime.sendMessage({ type: 'GET_HUNTER', handle: intent.handle });
                 if (fresh?.ok) {
-                    if (announce) checkMilestones(profile, fresh.data);
+                    if (announce) profilePromise.then(previous => checkMilestones(previous, fresh.data)).catch(() => {});
                     await setCachedProfile(displayHandle, fresh.data);
                 }
             } else {
@@ -307,12 +435,18 @@ async function track(intent, displayHandle, allowNewFinal) {
             return;
         }
         if (response?.reason === 'NOT_FOUND') {
+            receiptSettled = true;
             showSystemWindow('HUNTER SYNC', 'Open your Hunter profile to register or check your backend connection.', noticeOptions);
             clearIntent(intent);
             return;
         }
     }
-    showSystemWindow('SYNC PENDING', 'Verification will retry on your next Codeforces page.', noticeOptions);
+    if (intent.verdict === 'OK' && Number.isFinite(intent.predictedXP)) {
+        showSystemWindow(CF_VERDICT_MAPPING.OK.text, '+' + intent.predictedXP + ' XP',
+            { ...noticeOptions, xp: intent.predictedXP, detail: 'Estimated · sync pending', color: CF_VERDICT_MAPPING.OK.color });
+    } else {
+        showSystemWindow('SYNC PENDING', 'Verification will retry on your next Codeforces page.', noticeOptions);
+    }
 }
 
 export function startSubmissionTracker() {
@@ -344,13 +478,25 @@ export function startSubmissionTracker() {
             const id = rowId(row);
             if (!id || observedIds.has(id) || [...active].some(intent => intent.id === id) ||
                 !ownsRow(row, handle) || !isPendingRow(row)) continue;
-            launch({ handle, id, started: Date.now() });
+            const intent = { handle, id, started: Date.now() };
+            fillProblem(intent, rowProblems(row)[0]);
+            const preview = getRewardPreview(intent);
+            intent.rewardHint = { alreadySolved: preview?.alreadySolved === true, hunterRating: preview?.hunterRating };
+            launch(intent);
         }
     };
 
     rememberForm(handle, launch);
     const intent = readStoredIntent();
-    if (intent && intent.handle === handle && Date.now() - intent.started <= 86400000) {
+    const pending = intent && intent.handle === handle && Date.now() - intent.started <= 86400000;
+    // Do not re-check an in-flight submission on the result page and count
+    // that exact AC as an earlier solve. The original snapshot is retained.
+    const pageProblem = problemPath(location.pathname);
+    if (!pending || !pageProblem || (intent.contest && intent.index &&
+        (String(intent.contest) !== pageProblem.contest || intent.index.toUpperCase() !== pageProblem.index))) {
+        primeRewardPreview(handle, displayHandle);
+    }
+    if (pending) {
         launch(intent);
     } else if (sessionStorage.getItem(storageKey)) {
         sessionStorage.removeItem(storageKey);

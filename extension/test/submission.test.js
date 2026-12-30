@@ -4,11 +4,13 @@ const showSystemWindow = jest.fn();
 const cached = { currentRating: 1200, hunterLevel: 8 };
 const fresh = { currentRating: 1200, hunterLevel: 9 };
 const setCachedProfile = jest.fn();
+const getCachedProfile = jest.fn(async () => cached);
 jest.unstable_mockModule('../src/content/hud/systemWindows.js', () => ({ showSystemWindow, checkMilestones: jest.fn() }));
-jest.unstable_mockModule('../src/storage/profileCache.js', () => ({ getCachedProfile: async () => cached, setCachedProfile }));
+jest.unstable_mockModule('../src/storage/profileCache.js', () => ({ getCachedProfile, setCachedProfile }));
 jest.unstable_mockModule('../src/content/scrapers/profileScraper.js', () => ({ scrapeLoggedInHandle: () => 'Mayank' }));
 const { startSubmissionTracker, matchSubmission, readVerdict } = await import('../src/content/submissionTracker.js');
 const { rewardXP } = await import('../src/runtime/rewardXP.js');
+const { getRewardPreview, saveRewardPreview } = await import('../src/storage/rewardPreview.js');
 const sample = {
     id: 12, creationTimeSeconds: 200, verdict: 'OK',
     author: { members: [{ handle: 'Mayank' }] },
@@ -62,12 +64,12 @@ test.each([
     expect(showSystemWindow.mock.calls.at(-1)[1]).toBe(message);
     expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', submissionNotice: true });
     if (verdict === 'OK') {
-        expect(showSystemWindow.mock.calls[0][1]).toContain('Estimated +200 XP');
-        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', xp: 200, submissionNotice: true });
+        expect(showSystemWindow.mock.calls[0][1]).toBe('+200 XP');
+        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', xp: 200, detail: 'Estimated', submissionNotice: true });
         expect(showSystemWindow.mock.calls.at(-1)[2]).toMatchObject({ key: 'submission-12', xp, submissionNotice: true });
     }
     expect(setCachedProfile).toHaveBeenCalledWith('Mayank', fresh);
-    expect(data.size).toBe(0);
+    expect(data.has('cfHunter.submission.v1')).toBe(false);
 });
 
 // Fixtures reproduce the live judging transition without a real Codeforces
@@ -246,5 +248,173 @@ test('a problem sidebar verdict wrapper can identify its own submission without 
         page.mutate();
         await flushTasks();
         expect(showSystemWindow.mock.calls.map(call => call[2].key)).toEqual(['submission-91']);
+    } finally { page.cleanup(); }
+});
+
+test('opening a rated problem prepares XP locally before the server preflight returns', async () => {
+    const page = livePage({ pathname: '/contest/1/problem/A1' });
+    const originalQuery = document.querySelector;
+    document.querySelector = selector => selector === 'span[title="Difficulty"]'
+        ? { textContent: '*800' } : originalQuery(selector);
+    let confirm;
+    page.sendMessage.mockImplementation(req => {
+        if (req.type === 'PREVIEW_REWARD') return new Promise(() => {});
+        if (req.type === 'CLAIM_NOTIFICATION') return Promise.resolve(true);
+        if (req.type === 'SYNC_SUBMISSION') return new Promise(resolve => { confirm = resolve; });
+        return Promise.resolve({ ok: true, data: fresh });
+    });
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        const identity = { handle: 'mayank', contest: '1', index: 'A1' };
+        expect(getRewardPreview(identity)).toMatchObject({ problemRating: 800, hunterRating: 1200, xp: 50 });
+        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'PREVIEW_REWARD', ...identity });
+        const form = { querySelector: () => ({}), elements: { namedItem: name =>
+            name === 'submittedProblemIndex' ? { value: 'A1' } : null } };
+        // A stalled profile read should not block a prepared numeric reward.
+        getCachedProfile.mockImplementationOnce(() => new Promise(() => {}));
+        page.listeners.get('submit')({ target: form });
+        const newRow = verdictRow(201, { code: 'OK', text: 'Accepted', waiting: false });
+        page.rows.push(newRow);
+        page.mutate();
+        await flushTasks();
+        expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('MONSTER DEFEATED'), '+50 XP',
+            expect.objectContaining({ key: 'submission-201', xp: 50, detail: 'Estimated' }));
+        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 201 });
+        // Even if confirmation is still pending, the optimistic UI is open.
+        expect(typeof confirm).toBe('function');
+    } finally { page.cleanup(); }
+});
+
+test('a cached known solve displays zero XP immediately rather than a positive provisional reward', async () => {
+    const intent = { handle: 'mayank', id: 202, started: Date.now(), contest: '1', index: 'A1' };
+    const row = verdictRow(202, { code: 'OK', text: 'Accepted', waiting: false });
+    const page = livePage({ rows: [row], intent });
+    saveRewardPreview(intent, { problemRating: 800, hunterRating: 1200, alreadySolved: true });
+    page.sendMessage.mockImplementation(async req => {
+        if (req.type === 'CLAIM_NOTIFICATION') return true;
+        if (req.type === 'SYNC_SUBMISSION') return { ok: true, data: { status: 'VERIFIED', verdict: 'OK', id: req.id, xp: 0 } };
+        return { ok: true, data: fresh };
+    });
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ xp: 0, detail: 'Previously defeated' });
+        expect(showSystemWindow.mock.calls.every(call => call[2].xp === 0)).toBe(true);
+    } finally { page.cleanup(); }
+});
+
+test('a duplicate receipt corrects the same estimate, or shows a correction if the estimate was acknowledged', async () => {
+    const intent = { handle: 'mayank', id: 203, started: Date.now(), contest: '1', index: 'A1', rating: 800 };
+    const row = verdictRow(203, { code: 'OK', text: 'Accepted', waiting: false });
+    const page = livePage({ rows: [row], intent });
+    saveRewardPreview(intent, { problemRating: 800, hunterRating: 1200, alreadySolved: false });
+    page.sendMessage.mockImplementation(async req => {
+        if (req.type === 'CLAIM_NOTIFICATION') return true;
+        if (req.type === 'SYNC_SUBMISSION') return { ok: true, data: { status: 'VERIFIED', verdict: 'OK', id: req.id, xp: 0 } };
+        return { ok: true, data: fresh };
+    });
+    showSystemWindow.mockImplementation((_title, _message, options) =>
+        options.key === 'submission-203' && options.xp === 0 ? null : {});
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-203', xp: 50 });
+        expect(showSystemWindow).toHaveBeenCalledWith('XP CORRECTION', expect.stringContaining('estimated XP does not count'),
+            expect.objectContaining({ key: 'submission-203-correction', xp: 0 }));
+        expect(getRewardPreview(intent).alreadySolved).toBe(true);
+    } finally { page.cleanup(); showSystemWindow.mockReset(); }
+});
+
+test('an AC with no known difficulty shows its verdict immediately without a fabricated XP estimate', async () => {
+    const intent = { handle: 'mayank', id: 204, started: Date.now(), contest: '1', index: 'A1' };
+    const page = livePage({ rows: [verdictRow(204, { code: 'OK', text: 'Accepted', waiting: false })], intent });
+    page.sendMessage.mockImplementation(req => req.type === 'CLAIM_NOTIFICATION' ? Promise.resolve(true) : new Promise(() => {}));
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('MONSTER DEFEATED'), '',
+            expect.not.objectContaining({ xp: expect.any(Number) }));
+    } finally { page.cleanup(); }
+});
+
+test('a late solve preflight cannot mistake the current AC for a previous solve', async () => {
+    const page = livePage({ pathname: '/contest/1/problem/A1' });
+    const originalQuery = document.querySelector;
+    document.querySelector = selector => selector === 'span[title="Difficulty"]'
+        ? { textContent: '*800' } : originalQuery(selector);
+    let preflight;
+    page.sendMessage.mockImplementation(req => {
+        if (req.type === 'PREVIEW_REWARD') return new Promise(resolve => { preflight = resolve; });
+        if (req.type === 'CLAIM_NOTIFICATION') return Promise.resolve(true);
+        if (req.type === 'SYNC_SUBMISSION') return Promise.resolve({ ok: true, data: { status: 'VERIFIED', verdict: 'OK', id: req.id, xp: 50 } });
+        return Promise.resolve({ ok: true, data: fresh });
+    });
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        page.listeners.get('submit')({ target: {
+            querySelector: () => ({}), elements: { namedItem: name =>
+                name === 'submittedProblemIndex' ? { value: 'A1' } : null }
+        } });
+        preflight({ ok: true, data: { currentRating: 1200, alreadySolved: true } });
+        await flushTasks();
+        page.rows.push(verdictRow(205, { code: 'OK', text: 'Accepted', waiting: false }));
+        page.mutate();
+        await flushTasks();
+        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ xp: 50, detail: 'Estimated' });
+        expect(showSystemWindow.mock.calls.every(call => call[2].xp === 50)).toBe(true);
+    } finally { page.cleanup(); }
+});
+
+test('a reloaded problem page does not mistake its saved submission for an earlier solve', async () => {
+    const intent = { handle: 'mayank', contest: '1', index: 'A1', id: 206, started: Date.now(), rating: 800 };
+    const page = livePage({ pathname: '/contest/1/problem/A1', intent,
+        rows: [verdictRow(206, { code: 'OK', text: 'Accepted', waiting: false })] });
+    page.sendMessage.mockImplementation(async req => {
+        if (req.type === 'CLAIM_NOTIFICATION') return true;
+        if (req.type === 'SYNC_SUBMISSION') return { ok: true, data: { status: 'VERIFIED', verdict: 'OK', id: req.id, xp: 50 } };
+        return { ok: true, data: fresh };
+    });
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        expect(page.sendMessage.mock.calls.some(([req]) => req.type === 'PREVIEW_REWARD')).toBe(false);
+        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ xp: 50, detail: 'Estimated' });
+    } finally { page.cleanup(); }
+});
+
+test('matching confirmation does not reopen an acknowledged reward', async () => {
+    const intent = { handle: 'mayank', id: 207, started: Date.now(), contest: '1', index: 'A1', rating: 800 };
+    const page = livePage({ rows: [verdictRow(207, { code: 'OK', text: 'Accepted', waiting: false })], intent });
+    saveRewardPreview(intent, { problemRating: 800, hunterRating: 1200 });
+    page.sendMessage.mockImplementation(async req => {
+        if (req.type === 'CLAIM_NOTIFICATION') return true;
+        if (req.type === 'SYNC_SUBMISSION') return { ok: true, data: { status: 'VERIFIED', verdict: 'OK', id: req.id, xp: 50 } };
+        return { ok: true, data: fresh };
+    });
+    showSystemWindow.mockImplementationOnce(() => ({})).mockImplementationOnce(() => null);
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        expect(showSystemWindow.mock.calls).toHaveLength(2);
+        expect(showSystemWindow.mock.calls.every(([title, , options]) => title.includes('MONSTER DEFEATED') && options.key === 'submission-207')).toBe(true);
+    } finally { page.cleanup(); showSystemWindow.mockReset(); }
+});
+
+test('late submission metadata fills the immediate AC window while the engine is still pending', async () => {
+    const intent = { handle: 'mayank', id: 208, started: Date.now(), contest: '1', index: 'A1' };
+    const page = livePage({ rows: [verdictRow(208, { code: 'OK', text: 'Accepted', waiting: false })], intent });
+    let metadata;
+    globalThis.fetch = jest.fn(() => new Promise(resolve => { metadata = resolve; }));
+    page.sendMessage.mockImplementation(req => req.type === 'CLAIM_NOTIFICATION' ? Promise.resolve(true) : new Promise(() => {}));
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        expect(showSystemWindow.mock.calls[0][1]).toBe('');
+        metadata({ json: async () => ({ status: 'OK', result: [{ ...sample, id: 208, problem: { ...sample.problem, rating: 800 } }] }) });
+        await flushTasks();
+        expect(showSystemWindow.mock.calls[1][2]).toMatchObject({ key: 'submission-208', xp: 50, detail: 'Estimated' });
+        expect(fetch).toHaveBeenCalledTimes(1);
     } finally { page.cleanup(); }
 });

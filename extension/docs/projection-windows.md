@@ -47,9 +47,16 @@ The reduced-motion preference bypasses projection and idle glitch animation.
   summons the main HUD if it is individually closed and no other windows are open.
 - The main HUD uses its original 600px desktop width, constrained to the viewport
   on smaller displays.
-- Accepted submission feedback displays an explicitly provisional XP estimate,
-  followed by the engine's authoritative first-solve receipt in the same window
-  if still visible. Duplicate solves show +0 XP; other verdicts show themed feedback.
+- Opening a problem prepares the shared difficulty-versus-rating XP estimate
+  in a bounded, tab-local session cache. A read-only first-solve preflight checks
+  the engine checkpoint in parallel, independently of the submission.
+  On AC, show the prepared estimate immediately (or +0 XP for a known prior solve);
+  do not wait on the backend. If no reliable rating/difficulty is available,
+  show the verdict immediately and fill the amount when metadata arrives.
+  The engine independently verifies the submitted ID and updates the same window
+  with the authoritative receipt. If the estimate was already acknowledged and
+  differs from the receipt, only then open an XP CORRECTION. Other verdicts
+  show themed feedback. The preview never modifies actual Mana, level or XP.
   Live judging is observed on the page (including verdict attributes, text and
   class changes); a visible final verdict does not wait for the API fallback.
   The tracker also watches successive submissions and personal submission
@@ -58,7 +65,7 @@ The reduced-motion preference bypasses projection and idle glitch animation.
   failed verdicts, pending/confirmed rewards, level-up and synchronization
   messages, remain open until ACKNOWLEDGE or ×. There is no expiry timer.
   Hiding/restoring the workspace preserves them. An acknowledged submission
-  notice is not recreated by later verification in the same document, though
+  notice is not recreated by matching verification in the same document, though
   profile synchronization still completes.
 - The development Options page has actual component previews; these do not change
   the persisted profile or contact the engine. Preview Skills Required opens the real
