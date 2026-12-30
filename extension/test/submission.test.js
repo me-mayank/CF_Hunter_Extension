@@ -68,3 +68,182 @@ test.each([
     expect(setCachedProfile).toHaveBeenCalledWith('Mayank', fresh);
     expect(data.size).toBe(0);
 });
+
+// Fixtures reproduce the live judging transition without a real Codeforces
+// network connection. The API deliberately never resolves: the notification
+// must be driven by the changed DOM, not by polling or a page refresh.
+function livePage({ rows = [], intent, pathname = '/contest/1/my' } = {}) {
+    showSystemWindow.mockClear();
+    setCachedProfile.mockClear();
+    const observers = new Set();
+    const listeners = new Map();
+    const data = new Map(intent ? [['cfHunter.submission.v1', JSON.stringify(intent)]] : []);
+    const root = {};
+    globalThis.sessionStorage = { getItem: k => data.get(k), setItem: (k,v) => data.set(k,v), removeItem: k => data.delete(k) };
+    globalThis.location = { origin: 'https://codeforces.com', pathname };
+    globalThis.window = { location: { href: 'https://codeforces.com' + pathname } };
+    globalThis.document = {
+        body: root,
+        addEventListener: (type, callback) => listeners.set(type, callback),
+        querySelectorAll: selector => selector === 'tr[data-submission-id]' ? rows : [],
+        querySelector: selector => {
+            if (selector === '#pageContent') return root;
+            const match = selector.match(/^tr\[data-submission-id="(\d+)"\]$/);
+            return match ? rows.find(row => row.dataset.submissionId === match[1]) || null : null;
+        }
+    };
+    globalThis.MutationObserver = class {
+        constructor(callback) { this.callback = callback; }
+        observe(_root, options) { this.options = options; observers.add(this); }
+        disconnect() { observers.delete(this); }
+    };
+    globalThis.fetch = jest.fn(() => new Promise(() => {}));
+    const sendMessage = jest.fn(async req => {
+        if (req.type === 'CLAIM_NOTIFICATION') return true;
+        if (req.type === 'GET_HUNTER') return { ok: true, data: fresh };
+        return { ok: true, data: { status: 'VERIFIED', id: req.id, xp: 0, verdict: 'WRONG_ANSWER' } };
+    });
+    globalThis.chrome = { runtime: { sendMessage } };
+    return {
+        rows, data, listeners, sendMessage,
+        mutate: () => { for (const observer of [...observers]) observer.callback([]); },
+        options: () => [...observers].map(observer => observer.options),
+        cleanup: () => {
+            observers.clear();
+            delete globalThis.MutationObserver;
+        }
+    };
+}
+
+function verdictRow(id, { handle = 'Mayank', index = 'A1', code = 'TESTING', text = 'Running on test 1', waiting = true } = {}) {
+    const state = { code, text, waiting };
+    const node = {
+        getAttribute: () => state.code,
+        get textContent() { return state.text; },
+        classList: { contains: value => value === (state.waiting ? 'verdict-waiting' : 'verdict-rejected') }
+    };
+    return {
+        dataset: { submissionId: String(id) },
+        state,
+        querySelectorAll(selector) {
+            if (selector === 'a[href*="/profile/"]') return [{ href: '/profile/' + handle }];
+            if (selector === 'a[href*="/problem/"]') return [{ href: '/contest/1/problem/' + index }];
+            return [node];
+        }
+    };
+}
+const flushTasks = () => new Promise(resolve => setImmediate(resolve));
+
+test.each([
+    ['Wrong answer on test 4', 'WRONG_ANSWER'],
+    ['Time limit exceeded on pretest 2', 'TIME_LIMIT_EXCEEDED'],
+    ['Memory limit exceeded', 'MEMORY_LIMIT_EXCEEDED'],
+    ['Runtime error on test 1', 'RUNTIME_ERROR'],
+    ['Compilation error', 'COMPILATION_ERROR'],
+    ['Accepted', 'OK']
+])('recognizes visible verdict "%s" even while the outer attribute remains TESTING', (text, expected) => {
+    expect(readVerdict(verdictRow(20, { text, waiting: false }))).toBe(expected);
+});
+test('still ignores a non-final testing message', () => {
+    expect(readVerdict(verdictRow(20))).toBeNull();
+    expect(readVerdict(verdictRow(20, { text: 'Pretests passed', waiting: false }))).toBeNull();
+});
+
+test('a WA appears immediately from the live DOM even if the Codeforces API hangs', async () => {
+    const row = verdictRow(42);
+    const intent = { handle: 'mayank', id: 42, started: Date.now(), contest: '1', index: 'A1' };
+    const page = livePage({ rows: [row], intent });
+    try {
+        startSubmissionTracker();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(showSystemWindow).not.toHaveBeenCalled();
+        expect(page.options().some(options => options.characterData && options.childList && options.attributeFilter.includes('class'))).toBe(true);
+        // The original attribute still says TESTING. Only the displayed
+        // label and class change, exactly the sort of live update we missed.
+        row.state.text = 'Wrong answer on test 2';
+        row.state.waiting = false;
+        page.mutate();
+        await flushTasks();
+        expect(showSystemWindow).toHaveBeenCalledTimes(1);
+        expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('ATTACK MISSED'), 'No XP earned.', expect.objectContaining({ key: 'submission-42' }));
+        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 42 });
+        expect(page.data.size).toBe(0);
+    } finally { page.cleanup(); }
+});
+
+test('the status watcher handles successive live verdicts without replaying history or another hunter', async () => {
+    const old = verdictRow(10, { code: 'WRONG_ANSWER', text: 'Wrong answer on test 1', waiting: false });
+    const foreign = verdictRow(11, { handle: 'DifferentHunter' });
+    const first = verdictRow(12);
+    const page = livePage({ rows: [old, foreign, first] });
+    try {
+        startSubmissionTracker();
+        expect(showSystemWindow).not.toHaveBeenCalled();
+        first.state.text = 'Wrong answer on test 3';
+        first.state.waiting = false;
+        foreign.state.text = 'Wrong answer on test 2';
+        foreign.state.waiting = false;
+        page.mutate();
+        await flushTasks();
+        const second = verdictRow(13);
+        page.rows.unshift(second);
+        page.mutate();
+        second.state.code = 'WRONG_ANSWER';
+        second.state.text = 'Wrong answer on test 4';
+        second.state.waiting = false;
+        page.mutate();
+        await flushTasks();
+        page.mutate();
+        await flushTasks();
+        expect(showSystemWindow.mock.calls.map(call => call[2].key)).toEqual(['submission-12', 'submission-13']);
+        expect(fetch).toHaveBeenCalledTimes(2);
+    } finally { page.cleanup(); }
+});
+
+test('a submission form handled without navigation starts tracking the new row immediately', async () => {
+    const historical = verdictRow(80, { code: 'WRONG_ANSWER', text: 'Wrong answer', waiting: false });
+    const page = livePage({ rows: [historical], pathname: '/contest/1/problem/A1' });
+    try {
+        startSubmissionTracker();
+        const form = {
+            querySelector: () => ({}),
+            elements: { namedItem: name => name === 'submittedProblemIndex' ? { value: 'A1' } : null }
+        };
+        page.listeners.get('submit')({ target: form });
+        const newRow = verdictRow(81, { code: null, text: 'Wrong answer on test 1', waiting: false });
+        page.rows.unshift(newRow);
+        page.mutate();
+        await flushTasks();
+        expect(showSystemWindow.mock.calls.map(call => call[2].key)).toEqual(['submission-81']);
+        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 81 });
+    } finally { page.cleanup(); }
+});
+
+test('a problem sidebar verdict wrapper can identify its own submission without an author link', async () => {
+    const row = verdictRow(91);
+    // Codeforces' personal submission table may carry the ID on the verdict
+    // wrapper rather than on the tr, with no separate profile link.
+    delete row.dataset.submissionId;
+    const originalQuery = row.querySelectorAll.bind(row);
+    const wrapper = originalQuery('verdict')[0];
+    const originalAttribute = wrapper.getAttribute;
+    wrapper.getAttribute = name => name === 'submissionid' ? '91' : originalAttribute(name);
+    wrapper.closest = () => row;
+    row.querySelector = selector => selector === '[submissionid]' ? wrapper : null;
+    row.querySelectorAll = selector => selector === 'a[href*="/profile/"]' ? [] : originalQuery(selector);
+    row.closest = selector => selector === '#sidebar' ? {} : {
+        querySelector: () => ({ textContent: 'Last submissions' })
+    };
+    const page = livePage({ pathname: '/contest/1/problem/A1' });
+    const originalDocumentQuery = document.querySelectorAll;
+    document.querySelectorAll = selector => selector === '[submissionid]' ? [wrapper] : originalDocumentQuery(selector);
+    try {
+        startSubmissionTracker();
+        expect(showSystemWindow).not.toHaveBeenCalled();
+        row.state.text = 'Wrong answer on test 5';
+        row.state.waiting = false;
+        page.mutate();
+        await flushTasks();
+        expect(showSystemWindow.mock.calls.map(call => call[2].key)).toEqual(['submission-91']);
+    } finally { page.cleanup(); }
+});

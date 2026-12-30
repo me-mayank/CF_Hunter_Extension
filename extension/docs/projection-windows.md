@@ -50,6 +50,10 @@ The reduced-motion preference bypasses projection and idle glitch animation.
 - Accepted submission feedback displays an explicitly provisional XP estimate,
   followed by the engine's authoritative first-solve receipt in the same window
   if still visible. Duplicate solves show +0 XP; other verdicts show themed feedback.
+  Live judging is observed on the page (including verdict attributes, text and
+  class changes); a visible final verdict does not wait for the API fallback.
+  The tracker also watches successive submissions and personal submission
+  tables without replaying final historical rows.
   XP is not a permanent visible stat. XP projections (including pending
   estimates and +0 XP) never auto-dismiss; they stay until ACKNOWLEDGE or ×.
   Hiding/restoring the workspace preserves them. An acknowledged submission

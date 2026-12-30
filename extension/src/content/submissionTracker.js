@@ -7,9 +7,116 @@ import { showSystemWindow, checkMilestones } from './hud/systemWindows.js';
 
 const storageKey = 'cfHunter.submission.v1';
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const rowSelector = 'tr[data-submission-id]';
+const verdictSelector = '[submissionverdict], .status-verdict-cell, .verdict-cell, .submissionVerdictWrapper, .verdict-format-judged, .verdict-accepted, .verdict-rejected, .verdict-waiting';
+const pendingCodes = new Set(['TESTING', 'RUNNING', 'QUEUED', 'IN_QUEUE', 'PENDING', 'PRETESTS_PASSED']);
+const visibleVerdicts = [
+    [/^wrong answer\b/i, 'WRONG_ANSWER'],
+    [/^time limit exceeded\b/i, 'TIME_LIMIT_EXCEEDED'],
+    [/^memory limit exceeded\b/i, 'MEMORY_LIMIT_EXCEEDED'],
+    [/^runtime error\b/i, 'RUNTIME_ERROR'],
+    [/^compilation error\b/i, 'COMPILATION_ERROR'],
+    [/^idleness limit exceeded\b/i, 'IDLENESS_LIMIT_EXCEEDED'],
+    [/^challenged\b|^hacked\b/i, 'CHALLENGED'],
+    [/^skipped\b/i, 'SKIPPED'],
+    [/^accepted\b/i, 'OK']
+];
+
+function rowId(row) {
+    const id = Number(row?.dataset?.submissionId || row?.getAttribute?.('submissionid') ||
+        row?.querySelector?.('[submissionid]')?.getAttribute?.('submissionid'));
+    return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function statusRows() {
+    const rows = new Set(document.querySelectorAll?.(rowSelector) || []);
+    // Some smaller submission tables put the ID on the verdict wrapper
+    // (or source link), rather than on the table row.
+    for (const node of document.querySelectorAll?.('[submissionid]') || []) {
+        const row = node.closest?.('tr');
+        if (row && rowId(row)) rows.add(row);
+    }
+    return [...rows];
+}
+
+function findStatusRow(id) {
+    return document.querySelector?.('tr[data-submission-id="' + Number(id) + '"]') ||
+        statusRows().find(row => rowId(row) === Number(id));
+}
+
+function ownsRow(row, handle) {
+    const authors = [...(row.querySelectorAll?.('a[href*="/profile/"]') || [])];
+    if (authors.length) return authors.some(link => {
+        try {
+            return new URL(link.href, location.origin).pathname.replace(/\/$/, '').toLowerCase() === '/profile/' + handle;
+        } catch { return false; }
+    });
+    // Only infer ownership for explicitly personal submission tables.
+    if (/\/(?:my|mysubmissions)(?:\/|$)/.test(location.pathname || '')) return true;
+    const sidebar = row.closest?.('#sidebar');
+    const box = row.closest?.('.sidebox, .roundbox');
+    const caption = box?.querySelector?.('.caption')?.textContent?.trim().toLowerCase();
+    return !!(sidebar && problemPath(location.pathname) &&
+        /^(?:last submissions|your (?:last )?submissions|my submissions)$/.test(caption || ''));
+}
+
+function problemPath(pathname) {
+    const match = pathname?.match(/\/(?:contest|gym)\/(\d+)\/problem\/([^/]+)|\/problemset\/problem\/(\d+)\/([^/]+)/i);
+    return match ? { contest: match[1] || match[3], index: (match[2] || match[4]).toUpperCase() } : null;
+}
+
+function matchesProblemRow(row, intent) {
+    if (!intent.contest && !intent.index) return false;
+    const links = [...(row.querySelectorAll?.('a[href*="/problem/"]') || [])];
+    const problems = links.map(link => {
+        try { return problemPath(new URL(link.href, location.origin).pathname); }
+        catch { return null; }
+    }).filter(Boolean);
+    // The current problem's own recent-submissions table may omit a problem link.
+    if (!problems.length && problemPath(location.pathname)) problems.push(problemPath(location.pathname));
+    return problems.some(problem =>
+        (!intent.contest || problem.contest === String(intent.contest)) &&
+        (!intent.index || problem.index === String(intent.index).toUpperCase()));
+}
+
+function readStoredIntent() {
+    try { return JSON.parse(sessionStorage.getItem(storageKey) || 'null'); }
+    catch { return null; }
+}
+
+function sameIntent(a, b) {
+    return a && b && a.handle === b.handle &&
+        (a.id && b.id ? a.id === b.id : a.started === b.started);
+}
+
+function saveIntent(intent, replace = false) {
+    const previous = readStoredIntent();
+    if (replace || !previous || sameIntent(previous, intent)) {
+        sessionStorage.setItem(storageKey, JSON.stringify(intent));
+    }
+}
+
+function clearIntent(intent) {
+    if (sameIntent(readStoredIntent(), intent)) sessionStorage.removeItem(storageKey);
+}
+
+// Codeforces can replace a verdict span, modify its class, change its text
+// node, or update only the submissionverdict attribute.
+function watchJudging(callback) {
+    const root = document.body || document.querySelector?.('#pageContent');
+    if (!root || typeof MutationObserver === 'undefined') return () => {};
+    const observer = new MutationObserver(callback);
+    observer.observe(root, {
+        subtree: true, childList: true, characterData: true, attributes: true,
+        attributeFilter: ['submissionverdict', 'class', 'data-submission-id', 'submissionid']
+    });
+    return () => observer.disconnect();
+}
+
 
 export function matchSubmission(rows, intent) {
     return rows.filter(sub =>
+        (!intent.afterId || sub.id > intent.afterId) &&
         sub.creationTimeSeconds >= Math.floor(intent.started / 1000) - 1 &&
         sub.creationTimeSeconds <= Math.ceil(intent.started / 1000) + 120 &&
         sub.author?.members?.some(m => m.handle.toLowerCase() === intent.handle) &&
@@ -18,24 +125,58 @@ export function matchSubmission(rows, intent) {
     ).sort((a, b) => a.id - b.id)[0];
 }
 
-function rememberForm(handle) {
+function rememberForm(handle, launch) {
     document.addEventListener('submit', event => {
         const form = event.target;
-        if (!form.querySelector('[name="source"], [name="sourceFile"]') || !form.querySelector('[name="programTypeId"]')) return;
+        if (!form?.querySelector('[name="source"], [name="sourceFile"]') || !form.querySelector('[name="programTypeId"]')) return;
         const path = location.pathname.match(/\/(?:contest|gym)\/(\d+)|\/problemset\/problem\/(\d+)/);
         const combined = form.elements.namedItem('submittedProblemCode')?.value?.trim().match(/^(\d+)([A-Z]\w*)$/i);
         const index = combined?.[2]?.toUpperCase() || form.elements.namedItem('submittedProblemIndex')?.value || location.pathname.match(/\/problem\/(?:\d+\/)?([A-Z]\w*)\/?$/i)?.[1];
-        const intent = { handle, started: Date.now(), contest: combined?.[1] || form.elements.namedItem('contestId')?.value || path?.[1] || path?.[2], index, rating: scrapeProblem().rating };
-        sessionStorage.setItem(storageKey, JSON.stringify(intent));
+        const intent = {
+            handle, started: Date.now(), contest: combined?.[1] || form.elements.namedItem('contestId')?.value || path?.[1] || path?.[2],
+            index, rating: scrapeProblem().rating,
+            afterId: statusRows().reduce((max, row) => Math.max(max, rowId(row) || 0), 0)
+        };
+        saveIntent(intent, true);
+        // Some submissions are handled in-place instead of navigating.
+        launch(intent, true);
     }, true);
 }
 
+function verdictNodes(row) {
+    if (!row) return [];
+    if (row.querySelectorAll) return [...row.querySelectorAll(verdictSelector)];
+    const node = row.querySelector?.(verdictSelector);
+    return node ? [node] : [];
+}
+
+function verdictCode(node) {
+    return node.getAttribute?.('submissionverdict')?.trim().toUpperCase();
+}
+
 export function readVerdict(row) {
-    const cell = row?.querySelector('[submissionverdict], .verdict-accepted, .verdict-rejected, .verdict-waiting');
-    const value = cell?.getAttribute('submissionverdict')?.toUpperCase();
-    if (Object.hasOwn(CF_VERDICT_MAPPING, value) && value !== 'TESTING') return value;
-    if (cell?.classList.contains('verdict-accepted') || cell?.querySelector('.verdict-accepted')) return 'OK';
+    const nodes = verdictNodes(row);
+    // Only a recognized final code wins; a stale TESTING attribute must
+    // not mask a judged verdict already visible in a nested span.
+    for (const node of nodes) {
+        const code = verdictCode(node);
+        if (code && !pendingCodes.has(code) && Object.hasOwn(CF_VERDICT_MAPPING, code)) return code;
+    }
+    for (const node of nodes) {
+        const text = (node.innerText || node.textContent || '').trim().replace(/\s+/g, ' ');
+        for (const [pattern, code] of visibleVerdicts) {
+            if (pattern.test(text)) return code;
+        }
+        if (!text && node.classList?.contains('verdict-accepted')) return 'OK';
+    }
     return null;
+}
+
+function isPendingRow(row) {
+    if (readVerdict(row)) return false;
+    return verdictNodes(row).some(node => pendingCodes.has(verdictCode(node)) ||
+        node.classList?.contains('verdict-waiting') ||
+        /^(?:in queue|queued|testing|running|judging|pretests passed)\b/i.test((node.innerText || node.textContent || '').trim()));
 }
 
 async function recentSubmissions(handle) {
@@ -46,37 +187,82 @@ async function recentSubmissions(handle) {
     return body.status === 'OK' ? body.result : [];
 }
 
-async function awaitVerdict(intent) {
-    let nextLookup = 0;
-    for (let i = 0; i < 360; i++) {
-        if (intent.id) {
-            const row = document.querySelector('tr[data-submission-id="' + Number(intent.id) + '"]');
+// Watch the live DOM and run the API fallback independently. An in-flight
+// or stale API response cannot delay a verdict that is already on screen.
+export function awaitVerdict(intent, allowNewFinal = false) {
+    return new Promise(resolve => {
+        let done = false;
+        let apiTimer;
+        let deadline;
+        let domTimer;
+        let disconnect = () => {};
+        const finish = verdict => {
+            if (done) return;
+            done = true;
+            clearTimeout(apiTimer);
+            clearTimeout(deadline);
+            clearInterval(domTimer);
+            disconnect();
+            resolve(verdict);
+        };
+        const inspectDOM = () => {
+            if (done) return;
+            if (!intent.id) {
+                // Bind only an owned matching new/pending submission, never
+                // an arbitrary old final row in status history.
+                const row = statusRows()
+                    .filter(row => rowId(row) && rowId(row) > (intent.afterId || 0) &&
+                        ownsRow(row, intent.handle) && matchesProblemRow(row, intent) &&
+                        (isPendingRow(row) || (allowNewFinal || intent.afterId > 0) && readVerdict(row)))
+                    .sort((a, b) => rowId(b) - rowId(a))[0];
+                if (row) {
+                    intent.id = rowId(row);
+                    saveIntent(intent);
+                }
+            }
+            if (!intent.id) return;
+            const row = findStatusRow(intent.id);
             const verdict = readVerdict(row);
-            if (verdict) return verdict;
-        }
-        if (Date.now() >= nextLookup) {
-            nextLookup = Date.now() + (intent.id ? 12000 : 4000);
+            if (verdict) finish(verdict);
+        };
+        const poll = async () => {
+            if (done) return;
+            inspectDOM();
+            if (done) return;
             const rows = await recentSubmissions(intent.handle).catch(() => []);
+            if (done) return;
             const sub = intent.id ? rows.find(s => s.id === intent.id) : matchSubmission(rows, intent);
             if (sub) {
                 intent.id = sub.id;
                 intent.rating = sub.problem.rating || intent.rating;
-                sessionStorage.setItem(storageKey, JSON.stringify(intent));
-                if (sub.verdict && sub.verdict !== 'TESTING') return sub.verdict;
+                saveIntent(intent);
+                inspectDOM();
+                if (done) return;
+                if (sub.verdict && !pendingCodes.has(sub.verdict)) {
+                    finish(sub.verdict);
+                    return;
+                }
             }
-        }
-        await sleep(1000);
-    }
+            apiTimer = setTimeout(poll, intent.id ? 12000 : 4000);
+        };
+        disconnect = watchJudging(inspectDOM);
+        deadline = setTimeout(() => finish(null), 360000);
+        // Also cover DOM implementations that mutate properties without a
+        // mutation event. No extra network request is needed.
+        domTimer = setInterval(inspectDOM, 1000);
+        inspectDOM();
+        if (!done) poll();
+    });
 }
 
 async function claim(intent, phase) {
     return chrome.runtime.sendMessage({ type: 'CLAIM_NOTIFICATION', handle: intent.handle, id: intent.id, phase });
 }
 
-async function track(intent, displayHandle) {
-    const verdict = intent.verdict || await awaitVerdict(intent);
+async function track(intent, displayHandle, allowNewFinal) {
+    const verdict = intent.verdict || await awaitVerdict(intent, allowNewFinal);
     if (!verdict) return;
-    const profile = await getCachedProfile(displayHandle);
+    const profilePromise = getCachedProfile(displayHandle).catch(() => null);
     const key = 'submission-' + intent.id;
     if (!intent.verdict) {
         const theme = CF_VERDICT_MAPPING[verdict] || CF_VERDICT_MAPPING.UNKNOWN;
@@ -84,6 +270,7 @@ async function track(intent, displayHandle) {
         const options = { key, color: theme.color };
         if (verdict === 'OK') {
             options.submissionReward = true;
+            const profile = await profilePromise;
             const estimate = Number.isFinite(profile?.currentRating) && intent.rating
                 ? rewardXP(intent.rating, profile.currentRating) : null;
             message = estimate !== null ? 'Estimated +' + estimate + ' XP · verifying first solve' : 'Verifying first-solve XP…';
@@ -91,8 +278,9 @@ async function track(intent, displayHandle) {
         }
         if (await claim(intent, 'verdict')) showSystemWindow(theme.text, message, options);
         intent.verdict = verdict;
-        sessionStorage.setItem(storageKey, JSON.stringify(intent));
+        saveIntent(intent);
     }
+    const profile = await profilePromise;
     for (const delay of [0, 2500, 5000, 10000, 20000, 40000, 60000]) {
         if (delay) await sleep(delay);
         const response = await chrome.runtime.sendMessage({ type: 'SYNC_SUBMISSION', handle: intent.handle, id: intent.id });
@@ -116,12 +304,12 @@ async function track(intent, displayHandle) {
             } else {
                 showSystemWindow('REWARD STATUS', 'Submission outside recent verification history.', { key });
             }
-            sessionStorage.removeItem(storageKey);
+            clearIntent(intent);
             return;
         }
         if (response?.reason === 'NOT_FOUND') {
             showSystemWindow('HUNTER SYNC', 'Open your Hunter profile to register or check your backend connection.', { key });
-            sessionStorage.removeItem(storageKey);
+            clearIntent(intent);
             return;
         }
     }
@@ -132,43 +320,47 @@ export function startSubmissionTracker() {
     const displayHandle = scrapeLoggedInHandle();
     if (!displayHandle) return;
     const handle = displayHandle.toLowerCase();
-    rememberForm(handle);
-    const raw = sessionStorage.getItem(storageKey);
-    if (!raw) {
-        // Also follow live judging on an already-open status page. Bind only
-        // to an owned, pending row so opening history never replays rewards.
-        if (!/\/(?:status|my|mysubmissions|submissions)(?:\/|$)/.test(location.pathname)) return;
-        const observePending = () => {
-            for (const cell of document.querySelectorAll('[submissionverdict="TESTING"], .verdict-waiting')) {
-                const row = cell.closest('tr[data-submission-id]');
-                const ownsRow = row && [...row.querySelectorAll('a[href*="/profile/"]')].some(
-                    link => new URL(link.href).pathname.toLowerCase() === '/profile/' + handle
-                );
-                if (!ownsRow) continue;
-                const intent = { handle, id: Number(row.dataset.submissionId), started: Date.now() };
-                if (!Number.isSafeInteger(intent.id) || intent.id <= 0) continue;
-                observer.disconnect();
-                sessionStorage.setItem(storageKey, JSON.stringify(intent));
-                track(intent, displayHandle).catch(err => console.warn('Hunter submission sync deferred', err.message));
-                return;
-            }
-        };
-        const observer = new MutationObserver(observePending);
-        const table = document.querySelector('.status-frame-datatable') || document.querySelector('#pageContent');
-        if (table) observer.observe(table, { subtree: true, childList: true, attributes: true, attributeFilter: ['submissionverdict'] });
-        observePending();
-        return;
-    }
-    let intent;
-    try {
-        intent = JSON.parse(raw);
-    } catch {
+    const active = new Set();
+    const observedIds = new Set();
+
+    const launch = (intent, allowNewFinal = false) => {
+        if (intent.id && (observedIds.has(intent.id) || [...active].some(current => current.id === intent.id))) return;
+        active.add(intent);
+        if (intent.id) observedIds.add(intent.id);
+        saveIntent(intent, true);
+        track(intent, displayHandle, allowNewFinal)
+            .catch(err => console.warn('Hunter submission sync deferred', err.message))
+            .finally(() => {
+                active.delete(intent);
+                if (intent.id) observedIds.add(intent.id);
+                scanPending();
+            });
+    };
+
+    const scanPending = () => {
+        // Give a saved/form intent first chance to bind to its own row.
+        // This also avoids duplicate trackers for a submission of unknown ID.
+        if ([...active].some(intent => !intent.id)) return;
+        for (const row of statusRows()) {
+            const id = rowId(row);
+            if (!id || observedIds.has(id) || [...active].some(intent => intent.id === id) ||
+                !ownsRow(row, handle) || !isPendingRow(row)) continue;
+            launch({ handle, id, started: Date.now() });
+        }
+    };
+
+    rememberForm(handle, launch);
+    const intent = readStoredIntent();
+    if (intent && intent.handle === handle && Date.now() - intent.started <= 86400000) {
+        launch(intent);
+    } else if (sessionStorage.getItem(storageKey)) {
         sessionStorage.removeItem(storageKey);
-        return;
     }
-    if (!intent || intent.handle !== handle || Date.now() - intent.started > 86400000) {
-        sessionStorage.removeItem(storageKey);
-        return;
+
+    // Keep listening after the first submission; status tables can change
+    // without a navigation, including when another row starts testing.
+    if (/\/(?:status|my|mysubmissions|submissions)(?:\/|$)/.test(location.pathname || '') || problemPath(location.pathname) || statusRows().length) {
+        watchJudging(scanPending);
+        scanPending();
     }
-    track(intent, displayHandle).catch(err => console.warn('Hunter submission sync deferred', err.message));
 }
