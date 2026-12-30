@@ -14,7 +14,7 @@ export function detectPage(url) {
         if (path.startsWith('/profile/')) return PAGE_TYPES.PROFILE;
         if (path.includes('/problem/')) return PAGE_TYPES.PROBLEM;
         if (path.includes('/standings')) return PAGE_TYPES.STANDINGS;
-        if (path.match(/^\/contest\/\d+$/) || path.includes('/contests')) return PAGE_TYPES.CONTEST;
+        if (/^\/(?:contest|gym)\/\d+\/?$/.test(path)) return PAGE_TYPES.CONTEST;
         
         return PAGE_TYPES.OTHER;
     } catch (e) {

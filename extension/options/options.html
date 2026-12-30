@@ -29,6 +29,10 @@
             border: 1px solid rgba(58,214,255,0.3);
             background: rgba(5,10,20,0.8);
         }
+        #projectionPreviews { margin-top:20px; border-top:1px solid rgba(58,214,255,.3); padding-top:12px; }
+        #projectionPreviews button { display:block; width:100%; margin:6px 0; background:transparent;
+            color:#d8f0ff; border:1px solid rgba(58,214,255,.4); padding:8px; font:inherit; cursor:pointer; text-align:left; }
+        #projectionPreviews button:hover { border-color:#3ad6ff; color:#3ad6ff; }
         .status {
             margin-top: 20px;
             color: #4ade80;
@@ -40,13 +44,25 @@
 <body>
     <h2>[ SYSTEM OPTIONS ]</h2>
     
-    <div class="option-row">
-        <span>Enable Sound Effects:</span>
-        <input type="checkbox" id="soundToggle">
-    </div>
+    <label class="option-row">Backend
+        <select id="backendMode">
+            <option value="staging">Development (Render)</option>
+            <option value="local">Local (localhost:3000)</option>
+            <option value="production">Production (Render)</option>
+        </select>
+    </label>
 
+    <section id="projectionPreviews" hidden>
+        <strong>Development previews</strong>
+        <button data-preview="xp">Preview XP notification</button>
+        <button data-preview="level">Preview level up</button>
+        <button data-preview="skills">Preview Skills Required</button>
+        <button data-preview="all">Summon all windows</button>
+        <button data-preview="opening">Replay opening</button>
+        <button data-preview="glitch">Test glitch</button>
+    </section>
     <div id="status" class="status"></div>
 
-    <script src="options.js"></script>
+    <script type="module" src="options.js"></script>
 </body>
 </html>

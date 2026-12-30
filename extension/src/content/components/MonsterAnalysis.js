@@ -1,10 +1,10 @@
 import { systemTokens, typography } from './sharedStyles.js';
-import { getMonsterName, THREAT_XP_REWARDS, SKILL_COLORS, getRecommendedStrategy } from '../../shared/constants.js';
+import { getMonsterName, SKILL_COLORS, getRecommendedStrategy } from '../../shared/constants.js';
 import { translateTag, LABELS, getMonsterSystemSentence } from '../../shared/terminology.js';
 
 import { SystemHeader } from './SystemHeader.js';
 import { renderManaGauge } from './ManaGauge.js';
-import { showSystemInfo } from '../hud/systemWindows.js';
+import { showSkillsRequiredInfo } from '../hud/systemWindows.js';
 
 export class MonsterAnalysis {
     constructor() {
@@ -144,15 +144,6 @@ export class MonsterAnalysis {
         };
         const shortRec = getShortRecommendation(analysis.threatLabel);
 
-        let threatKey = "EQUAL";
-        if (analysis.threatLabel === "Safe Zone") threatKey = "VERY_EASY";
-        else if (analysis.threatLabel === "Low Threat") threatKey = "EASY";
-        else if (analysis.threatLabel === "Dangerous") threatKey = "DANGEROUS";
-        else if (analysis.threatLabel === "Very Dangerous") threatKey = "EXTREME";
-        else if (analysis.threatLabel === "Catastrophic") threatKey = "CATASTROPHIC";
-        
-        const expReward = THREAT_XP_REWARDS[threatKey] ? THREAT_XP_REWARDS[threatKey].xp : 50;
-
         const validTags = (problem.tags || [])
             .map(t => translateTag(t))
             .filter(t => t !== null);
@@ -166,6 +157,7 @@ export class MonsterAnalysis {
                     display: flex;
                     flex-direction: column;
                     width: 100%;
+                    --sys-mana-value: var(--sys-text-violet);
                 }
                 .status-container {
                     display: flex;
@@ -218,10 +210,34 @@ export class MonsterAnalysis {
                 .delay-4 { animation-delay: 0.9s; }
                 .delay-5 { animation-delay: 1.0s; }
                 .delay-6 { animation-delay: 1.1s; }
-                .sys-info-btn:hover {
-                    background: rgba(0, 240, 255, 0.1);
-                    text-shadow: 0 0 5px var(--sys-frame-primary);
-                    box-shadow: 0 0 5px var(--sys-frame-primary);
+                .monster-class, .skills-heading {
+                    color: var(--sys-text-violet);
+                    text-shadow: 0 0 5px var(--sys-glow-subtle);
+                }
+                .sys-info-btn {
+                    appearance: none;
+                    cursor: pointer;
+                    color: var(--sys-text-violet);
+                    background: transparent;
+                    font: inherit;
+                    font-size: 10px;
+                    letter-spacing: normal;
+                    border: 1px solid currentColor;
+                    padding: 0 4px;
+                    border-radius: 2px;
+                    margin-left: 6px;
+                    user-select: none;
+                    line-height: 1.2;
+                }
+                .sys-info-btn:hover, .sys-info-btn:focus-visible {
+                    color: var(--sys-text);
+                    background: var(--sys-frame-secondary);
+                    text-shadow: 0 0 5px var(--sys-glow-subtle);
+                    box-shadow: 0 0 5px var(--sys-glow-subtle);
+                }
+                .sys-info-btn:focus-visible {
+                    outline: 1px solid var(--sys-text-violet);
+                    outline-offset: 2px;
                 }
             </style>
 
@@ -233,7 +249,7 @@ export class MonsterAnalysis {
                     <div class="anim-seq delay-2" style="color: ${analysis.threatColor}; text-shadow: 0 0 10px ${analysis.threatGlow}; font-family: var(--sys-font-primary); font-size: 24px; font-weight: 700; margin-bottom: 4px; line-height: 1.1;">
                         ${problem.name || problem.id || "Unknown Entity"}
                     </div>
-                    <div class="anim-seq delay-2" style="margin-bottom: 8px; font-size: 18px; color: var(--sys-frame-primary); font-family: var(--sys-font-secondary); letter-spacing: 2px; text-transform: uppercase; text-shadow: 0 0 5px var(--sys-glow-subtle);">
+                    <div class="monster-class anim-seq delay-2" style="margin-bottom: 8px; font-size: 18px; font-family: var(--sys-font-secondary); letter-spacing: 2px; text-transform: uppercase;">
                         ${problem.rating ? getMonsterName(problem.rating) + ' (' + problem.rating + ')' : '<span style="color: var(--sys-color-danger); font-weight: bold;">UNKNOWN THREAT LEVEL</span>'}
                     </div>
                     <div class="anim-seq delay-3" style="border: 1px solid ${analysis.threatColor}; color: ${analysis.threatColor}; padding: 4px 14px; font-size: 16px; font-family: var(--sys-font-secondary); text-transform: uppercase; font-weight: bold; background: rgba(0,0,0,0.5); border-radius: 2px; letter-spacing: 1px; text-shadow: 0 0 5px ${analysis.threatGlow}; box-shadow: 0 0 10px rgba(0,0,0,0.5);">
@@ -246,8 +262,7 @@ export class MonsterAnalysis {
                     profile ? profile.manaPower || 0 : 0, 
                     profile ? profile.peakManaPower || profile.manaPower || 0 : 0, 
                     'var(--sys-color-mana)', 
-                    true, 
-                    `<div class="sys-value" style="color: rgba(255, 207, 107, 1); font-size: 12px; font-family: var(--sys-font-secondary);">+<span class="anim-num" data-target-num="${expReward}">0</span> XP</div>`
+                    true
                 )}
 
                 <!-- SYSTEM VERDICT -->
@@ -260,13 +275,13 @@ export class MonsterAnalysis {
 
                 <!-- SKILL AFFINITIES -->
                 <div style="display: flex; flex-direction: column; align-items: center; margin-top: 8px; margin-bottom: 8px;">
-                    <div class="sys-section-header anim-seq delay-6" style="font-size: 12px; margin-bottom: 8px; display: flex; align-items: center; letter-spacing: 2px;">${LABELS.SKILLS_REQUIRED} <span class="sys-info-btn" data-info="skills" style="cursor: pointer; color: var(--sys-frame-primary); font-size: 10px; border: 1px solid var(--sys-frame-primary); padding: 0 4px; border-radius: 2px; margin-left: 6px; user-select: none; line-height: 1.2;">i</span></div>
+                    <div class="sys-section-header skills-heading anim-seq delay-6" style="font-size: 12px; margin-bottom: 8px; display: flex; align-items: center; letter-spacing: 2px;">${LABELS.SKILLS_REQUIRED} <button type="button" class="sys-info-btn" data-info="skills" aria-label="Skills required information" title="Skills required information">i</button></div>
                     <div class="anim-seq delay-6" style="display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: auto; padding-bottom: 2px;">
                         ${uniqueTags.length > 0 ? uniqueTags.map(translated => {
                             const upper = translated.toUpperCase();
                             const lower = translated.toLowerCase();
                             const matchesViewer = profile && profile.skillAffinities && profile.skillAffinities[lower];
-                            const pillColor = SKILL_COLORS[lower] || 'var(--sys-frame-primary)';
+                            const pillColor = lower === 'magic' ? '#C2B2FF' : SKILL_COLORS[lower] || 'var(--sys-text-violet)';
                             const borderStyle = matchesViewer ? `1px solid ${pillColor}` : `1px dashed ${pillColor}`;
                             return "<div style=\"border: " + borderStyle + "; color: " + pillColor + "; padding: 4px 12px; border-radius: 4px; font-size: 14px; font-family: var(--sys-font-secondary); text-transform: uppercase; letter-spacing: 1px; font-weight: bold;\">◆ " + upper + "</div>";
                         }).join('') : "<div style=\"border: 1px dashed var(--sys-color-danger); color: var(--sys-color-danger); padding: 4px 12px; border-radius: 4px; font-size: 14px; font-family: var(--sys-font-secondary); text-transform: uppercase; font-weight: bold; letter-spacing: 1px;\">◆ UNCATEGORIZED ANOMALY</div>"}
@@ -314,16 +329,7 @@ export class MonsterAnalysis {
                 e.stopPropagation();
                 const type = btn.getAttribute('data-info');
                 if (type === 'skills') {
-                    showSystemInfo("SKILLS REQUIRED", 
-                        "The System categorizes Codeforces tags into Hunter Combat Specialties:<br><br>" +
-                        "◆ <b>STRENGTH</b>: implementation, brute force, constructive algorithms, math<br>" +
-                        "◆ <b>MAGIC</b>: dp, graphs, trees, math<br>" +
-                        "◆ <b>AGILITY</b>: greedy, sortings, two pointers, binary search<br>" +
-                        "◆ <b>STRATEGY</b>: data structures, divide and conquer, geometry, strings<br>" +
-                        "◆ <b>PERCEPTION</b>: dfs and similar, shortest paths, dsu<br>" +
-                        "◆ <b>INTELLIGENCE</b>: number theory, combinatorics, probabilities, bitmasks<br><br>" +
-                        "Skills highlighted with solid borders match your current affinities, while dashed borders indicate untrained areas."
-                    );
+                    showSkillsRequiredInfo();
                 }
             });
         });

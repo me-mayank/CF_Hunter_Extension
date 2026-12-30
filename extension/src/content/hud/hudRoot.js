@@ -1,5 +1,7 @@
+import { bringForward, enableDragging, registerWindow, setWindowOpen, isWindowOpen, isWorkspaceHidden, restoreWorkspace } from './floatingWindow.js';
 import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
+import { ensureSystemFont } from '../components/sharedStyles.js';
 
 export function initHUD(pageType) {
     if (document.getElementById('hunter-system-hud-root')) {
@@ -14,14 +16,8 @@ export function initHUD(pageType) {
     
     // Inject global styles inside shadow root if needed, but components handle their own styles
     const styleTag = document.createElement('style');
-    const fontUrl = chrome.runtime.getURL('assets/fonts/ShareTechMono.ttf');
+    ensureSystemFont();
     styleTag.textContent = `
-        @font-face {
-            font-family: 'Share Tech Mono';
-            src: url('${fontUrl}') format('truetype');
-            font-weight: normal;
-            font-style: normal;
-        }
         .system-online-badge {
             position: relative;
             background: rgba(0, 153, 255, 0.1);
@@ -154,6 +150,8 @@ export function initHUD(pageType) {
     const frameComponent = new SystemFrame();
     const container = frameComponent.element;
     container.style.position = 'fixed';
+    container.style.width = 'min(600px, calc(100vw - 24px))';
+    container.classList.add('hunter-system-main-window');
     
     // Create drag handle overlay on the shadow root directly so it sits on top of everything
     const dragHandle = document.createElement('div');
@@ -161,7 +159,7 @@ export function initHUD(pageType) {
     dragHandle.style.position = 'absolute';
     dragHandle.style.top = '0';
     dragHandle.style.left = '0';
-    dragHandle.style.right = '0';
+    dragHandle.style.right = '90px';
     dragHandle.style.height = '40px';
     dragHandle.style.cursor = 'grab';
     dragHandle.style.zIndex = '999';
@@ -177,40 +175,20 @@ export function initHUD(pageType) {
     content.style.width = '100%';
     frameComponent.appendChild(content);
 
-    onlineBadge.onclick = () => {
-        const isHidden = container.style.display === 'none';
-        container.style.display = isHidden ? 'block' : 'none';
-        savedState.collapsed = !isHidden;
-        saveHUDState(savedState);
-    };
-
-    document.addEventListener('hunter-system-minimize', () => {
-        container.style.display = 'none';
-        savedState.collapsed = true;
-        saveHUDState(savedState);
-    });
-
-    chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-        if (request.type === 'TOGGLE_HUD') {
-            const isHidden = container.style.display === 'none';
-            container.style.display = isHidden ? 'block' : 'none';
-            savedState.collapsed = !isHidden;
-            saveHUDState(savedState);
-        }
-    });
-
-    document.addEventListener('keydown', (e) => {
-        // e.code === 'KeyS' handles Option+S on Mac even if it types a special char
-        if (e.altKey && e.code === 'KeyS') {
-            e.preventDefault();
-            const isHidden = container.style.display === 'none';
-            container.style.display = isHidden ? 'block' : 'none';
-            savedState.collapsed = !isHidden;
-            saveHUDState(savedState);
-        }
-    });
-    
     const savedState = loadHUDState() || { collapsed: false, left: null, top: null };
+    function setVisible(open) {
+        if (open) bringForward(container);
+        return setWindowOpen(container, open);
+    }
+    onlineBadge.onclick = () => {
+        if (isWorkspaceHidden()) {
+            restoreWorkspace();
+            if (!isWindowOpen(container)) setVisible(true);
+        } else {
+            setVisible(!isWindowOpen(container));
+        }
+    };
+    document.addEventListener('hunter-system-minimize', () => setVisible(false));
 
     // Apply saved position or place it relative to badge
     if (savedState.left && savedState.top) {
@@ -220,79 +198,42 @@ export function initHUD(pageType) {
         container.style.right = 'auto';
     } else {
         // Default positioning centered
-        const defaultWidth = 380;
+        const defaultWidth = Math.min(600, innerWidth - 24);
         const defaultHeight = 600;
-        container.style.top = Math.max(0, (window.innerHeight - defaultHeight) / 2) + 'px';
-        container.style.left = Math.max(0, (window.innerWidth - defaultWidth) / 2) + 'px';
+        container.style.top = Math.max(12, (window.innerHeight - defaultHeight) / 2) + 'px';
+        container.style.left = Math.max(12, (window.innerWidth - defaultWidth) / 2) + 'px';
         container.style.bottom = 'auto';
         container.style.right = 'auto';
     }
 
-    // Apply collapsed state
-    if (savedState.collapsed) {
-        container.style.display = 'none';
-    }
-
     shadow.appendChild(container);
+    registerWindow(container, {
+        main: true,
+        positioned: true,
+        open: !savedState.collapsed,
+        onOpenChange: open => {
+            savedState.collapsed = !open;
+            saveHUDState(savedState);
+        }
+    });
 
     // Make draggable via the overlay handle
-    makeDraggable(container, dragHandle, savedState, content);
+    bringForward(container);
+    enableDragging(container, dragHandle, () => {
+        triggerTempGlitch(content);
+    }, () => {
+        savedState.left = container.style.left;
+        savedState.top = container.style.top;
+        saveHUDState(savedState);
+    });
 
     return { shadow, container, content };
 }
 
 function triggerTempGlitch(contentElement) {
-    if (!contentElement) return;
+    if (!contentElement || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     contentElement.classList.add('glitch-active');
     setTimeout(() => {
         contentElement.classList.remove('glitch-active');
     }, 200);
-}
-
-function makeDraggable(element, handle, stateObj, contentElement) {
-    let isDragging = false;
-    let hasGlitchedOnMove = false;
-    let startX = 0, startY = 0, initialX = 0, initialY = 0;
-
-    handle.addEventListener('mousedown', (e) => {
-        if (e.target.classList.contains('hunter-hud-toggle')) return;
-        isDragging = true;
-        hasGlitchedOnMove = false;
-        startX = e.clientX;
-        startY = e.clientY;
-        const rect = element.getBoundingClientRect();
-        initialX = rect.left;
-        initialY = rect.top;
-        document.addEventListener('mousemove', onMouseMove);
-        document.addEventListener('mouseup', onMouseUp);
-        e.preventDefault();
-    });
-
-    function onMouseMove(e) {
-        if (!isDragging) return;
-        if (!hasGlitchedOnMove) {
-            hasGlitchedOnMove = true;
-            triggerTempGlitch(contentElement);
-        }
-        const dx = e.clientX - startX;
-        const dy = e.clientY - startY;
-        element.style.left = `${initialX + dx}px`;
-        element.style.top = `${initialY + dy}px`;
-        element.style.bottom = 'auto'; // Override default bottom positioning
-        element.style.right = 'auto';
-    }
-
-    function onMouseUp() {
-        if (isDragging) {
-            stateObj.left = element.style.left;
-            stateObj.top = element.style.top;
-            saveHUDState(stateObj);
-            if (hasGlitchedOnMove) {
-                triggerTempGlitch(contentElement);
-            }
-        }
-        isDragging = false;
-        document.removeEventListener('mousemove', onMouseMove);
-        document.removeEventListener('mouseup', onMouseUp);
-    }
 }

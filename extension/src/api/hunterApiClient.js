@@ -1,4 +1,4 @@
-import { BASE_URL } from '../shared/constants.js';
+import { backendURL } from '../shared/constants.js';
 
 /**
  * Normalizes responses to { ok: true, data } or { ok: false, reason, ... }
@@ -29,21 +29,32 @@ async function fetchWithColdStartDetection(url, options = {}) {
 }
 
 export async function getHunter(handle) {
-    return fetchWithColdStartDetection(`${BASE_URL}/hunter/${handle}`);
+    return fetchWithColdStartDetection(`${await backendURL()}/hunter/${handle}`);
 }
 
 export async function getStatus(handle) {
-    return fetchWithColdStartDetection(`${BASE_URL}/hunter/${handle}/status`);
+    return fetchWithColdStartDetection(`${await backendURL()}/hunter/${handle}/status`);
 }
 
 export async function refreshHunter(handle) {
-    return fetchWithColdStartDetection(`${BASE_URL}/hunter/${handle}/refresh`, { method: 'POST' });
+    return fetchWithColdStartDetection(`${await backendURL()}/hunter/${handle}/refresh`, { method: 'POST' });
 }
 
 export async function compareHunters(handleA, handleB) {
-    return fetchWithColdStartDetection(`${BASE_URL}/hunter/${handleA}/compare/${handleB}`);
+    return fetchWithColdStartDetection(`${await backendURL()}/hunter/${handleA}/compare/${handleB}`);
 }
 
 export async function healthz() {
-    return fetchWithColdStartDetection(`${BASE_URL}/healthz`);
+    return fetchWithColdStartDetection(`${await backendURL()}/healthz`);
+}
+
+export async function syncSubmission(handle, id) {
+    return fetchWithColdStartDetection(`${await backendURL()}/hunter/${encodeURIComponent(handle)}/submissions/${Number(id)}`, { method: 'POST' });
+}
+
+export async function getRewardPreview(handle, contest, index) {
+    return fetchWithColdStartDetection(
+        `${await backendURL()}/hunter/${encodeURIComponent(handle)}/reward-preview/${encodeURIComponent(contest)}/${encodeURIComponent(index)}`,
+        { signal: AbortSignal.timeout(45000) }
+    );
 }

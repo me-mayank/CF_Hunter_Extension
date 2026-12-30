@@ -1,8 +1,10 @@
 import { systemTokens } from './sharedStyles.js';
 import { SystemGlass } from './SystemGlass.js';
+import { projectionStyles, lineEffect } from './projectionEffects.js';
 
 export class SystemFrame {
-    constructor() {
+    constructor({ compact = false } = {}) {
+        this.compact = compact;
         this.element = document.createElement('div');
         this.shadowRoot = this.element.attachShadow({ mode: 'open' });
         this.render();
@@ -21,18 +23,7 @@ export class SystemFrame {
                     font-family: var(--sys-font-primary);
                     color: var(--sys-text);
                     z-index: 9999;
-                    animation: frame-materialize 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-                }
 
-                @keyframes frame-materialize {
-                    from {
-                        transform: scale(0.95);
-                        opacity: 0;
-                    }
-                    to {
-                        transform: scale(1);
-                        opacity: 1;
-                    }
                 }
 
                 @keyframes travel-glow {
@@ -46,6 +37,7 @@ export class SystemFrame {
                     display: flex;
                     flex-direction: column;
                     min-height: 0;
+                    max-height: ${this.compact ? 'min(90dvh, calc(100dvh - 24px))' : 'calc(100dvh - 24px)'};
                 }
                 #glass-container {
                     display: flex;
@@ -120,46 +112,19 @@ export class SystemFrame {
                     animation-direction: alternate;
                 }
 
-                .content-slot {
-                    opacity: 0;
-                    animation: content-glitch-appear 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.8s forwards;
-                }
-
-                @keyframes content-glitch-appear {
-                    0% {
-                        opacity: 0;
-                        transform: scale(0.98) translateY(10px);
-                        filter: drop-shadow(4px 0 rgba(255,0,0,0.8)) drop-shadow(-4px 0 rgba(0,255,255,0.8));
-                    }
-                    20% {
-                        opacity: 0.8;
-                        transform: scale(1.02) translate(-2px, 2px) skewX(2deg);
-                        filter: drop-shadow(-4px 0 rgba(255,0,0,0.8)) drop-shadow(4px 0 rgba(0,255,255,0.8));
-                    }
-                    40% {
-                        opacity: 0.5;
-                        transform: scale(0.99) translate(2px, -2px) skewX(-2deg);
-                        filter: drop-shadow(2px 0 rgba(255,0,0,0.8)) drop-shadow(-2px 0 rgba(0,255,255,0.8));
-                    }
-                    60% {
-                        opacity: 1;
-                        transform: scale(1.01) translate(-1px, 1px) skewX(1deg);
-                        filter: drop-shadow(-2px 0 rgba(255,0,0,0.8)) drop-shadow(2px 0 rgba(0,255,255,0.8));
-                    }
-                    80% {
-                        opacity: 0.8;
-                        transform: scale(1) translate(1px, -1px) skewX(-1deg);
-                        filter: drop-shadow(1px 0 rgba(255,0,0,0.8)) drop-shadow(-1px 0 rgba(0,255,255,0.8));
-                    }
-                    100% {
-                        opacity: 1;
-                        transform: scale(1) translate(0) skewX(0);
-                        filter: none;
-                    }
+                ${projectionStyles}
+                /* The main frame's scroll track uses the same holographic palette. */
+                .content-slot { scrollbar-width:thin; scrollbar-color:var(--sys-glow) transparent; }
+                .content-slot::-webkit-scrollbar { width:5px; }
+                .content-slot::-webkit-scrollbar-track { background:transparent; }
+                .content-slot::-webkit-scrollbar-thumb { background:var(--sys-glow); border-radius:4px; }
+                @media (prefers-reduced-motion: reduce) {
+                    .travel-line { animation: none; }
                 }
             </style>
 
-            <div class="frame-wrapper">
+            <div class="projection-stage">
+            <div class="frame-wrapper" data-projection-surface>
                 <!-- Frame Constructs -->
                 <div class="top-construct">
                     <svg preserveAspectRatio="none" viewBox="0 0 600 24">
@@ -232,9 +197,11 @@ export class SystemFrame {
 
                 <div id="glass-container"></div>
             </div>
+            ${lineEffect}
+            </div>
         `;
         
-        const glass = new SystemGlass();
+        const glass = new SystemGlass({ compact: this.compact });
         this.shadowRoot.getElementById('glass-container').appendChild(glass.element);
         
         // Expose a slot-like container for light DOM components
@@ -245,9 +212,9 @@ export class SystemFrame {
         this.contentContainer.style.flexDirection = 'column';
         this.contentContainer.style.minHeight = '0';
         this.contentContainer.style.width = '100%';
-        this.contentContainer.style.overflowY = 'auto';
+        this.contentContainer.style.overflowY = this.compact ? 'hidden' : 'auto';
         this.contentContainer.style.overflowX = 'hidden';
-        this.contentContainer.style.paddingBottom = '32px';
+        this.contentContainer.style.paddingBottom = this.compact ? '0' : '32px';
         this.contentContainer.className = 'content-slot';
         glass.element.appendChild(this.contentContainer);
     }

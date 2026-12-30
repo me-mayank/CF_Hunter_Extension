@@ -26,6 +26,8 @@ export const systemTokens = `
         --sys-font-secondary: 'Rajdhani', 'Share Tech Mono', monospace;
         
         --sys-text: #e0f2fe;
+        /* Legible violet foreground; the saturated purple remains for rails and effects. */
+        --sys-text-violet: #D7A8FF;
         --sys-text-muted: #8092A7;
         --sys-text-label: #C7D4DF;
         --sys-text-alert: #FF6666;
@@ -33,6 +35,7 @@ export const systemTokens = `
         --sys-color-level: #58F27E;
         --sys-color-mana: #AE69FF;
         --sys-color-danger: #FF6666;
+        --sys-color-warning: #FFB454;
     }
 
     * {
@@ -162,3 +165,12 @@ export const typography = `
         pointer-events: none;
     }
 `;
+
+// Submission verdicts can appear on status pages where initHUD never runs.
+export function ensureSystemFont() {
+    if (document.getElementById('hunter-system-font')) return;
+    const style = document.createElement('style');
+    style.id = 'hunter-system-font';
+    style.textContent = `@font-face { font-family: 'Share Tech Mono'; src: url('${chrome.runtime.getURL('assets/fonts/ShareTechMono.ttf')}') format('truetype'); font-weight: normal; font-style: normal; }`;
+    document.head.appendChild(style);
+}

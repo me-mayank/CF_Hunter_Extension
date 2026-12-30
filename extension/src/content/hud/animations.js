@@ -38,8 +38,6 @@ export function countUp(el, from, to, duration = 800) {
     };
 }
 
-import { playTick } from './audio.js';
-
 /**
  * Types text out character by character at `speed` ms per char.
  * Returns a cancel function.
@@ -56,8 +54,6 @@ export function typeText(el, text, speed = 20) {
         
         if (index < text.length) {
             el.textContent += text.charAt(index);
-            // Throttle tick to every 2nd character to avoid overwhelming audio
-            if (index % 2 === 0) playTick();
             
             index++;
             timeoutId = setTimeout(typeChar, speed);

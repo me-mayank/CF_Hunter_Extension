@@ -1,28 +1,29 @@
-import { BASE_URL } from '../../shared/constants.js';
+import { backendURL } from '../../shared/constants.js';
 
 export function startRegistrationStream(handle, onEvent, onComplete, onError) {
-    const url = `${BASE_URL}/hunter/${handle}/events`;
-    const eventSource = new EventSource(url);
-
-    eventSource.onmessage = (event) => {
-        try {
+    let source;
+    let closed = false;
+    function close() {
+        closed = true;
+        source?.close();
+    }
+    backendURL().then(base => {
+        if (closed) return;
+        source = new EventSource(base + '/hunter/' + encodeURIComponent(handle) + '/events');
+        source.onmessage = event => {
             const data = JSON.parse(event.data);
-            if (data.status === 'READY' || data.status === 'FAILED') {
-                eventSource.close();
-                onComplete(data);
+            const status = data.stage || data.status;
+            if (status === 'READY' || status === 'FAILED') {
+                close();
+                onComplete({ ...data, status, profile: data.profile || data.payload });
             } else {
                 onEvent(data);
             }
-        } catch (e) {
-            console.error("Hunter System: Failed to parse SSE data", e);
-        }
-    };
-
-    eventSource.onerror = (err) => {
-        console.error("Hunter System: SSE error", err);
-        eventSource.close();
-        onError(err);
-    };
-
-    return () => eventSource.close(); // Cleanup function
+        };
+        source.onerror = error => {
+            close();
+            onError(error);
+        };
+    }).catch(onError);
+    return close;
 }

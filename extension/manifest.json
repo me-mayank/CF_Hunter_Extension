@@ -6,7 +6,9 @@
   "permissions": ["storage", "contextMenus"],
   "host_permissions": [
     "https://codeforces.com/*",
-    "https://cf-hunter-system.onrender.com/*"
+    "https://cf-hunter-system.onrender.com/*",
+    "https://cf-hunter-progression-dev.onrender.com/*",
+    "http://localhost/*"
   ],
   "background": {
     "service_worker": "src/background/service_worker.js",
@@ -47,7 +49,7 @@
         "default": "Alt+S",
         "mac": "Alt+S"
       },
-      "description": "Toggle Hunter System HUD"
+      "description": "Hide or restore all Hunter System windows"
     }
   }
 }
