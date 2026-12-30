@@ -1,6 +1,6 @@
 # CF Hunter - Ultimate Knowledge Base
 
-This document serves as the canonical source of truth for the CF Hunter project. It contains every technical, product, and philosophical detail required for downstream processing, documentation, or content generation.
+Product knowledge and terminology. For precise current implementation details use [the technical design](CF_Hunter_System_Design.md) and [SYSTEM projection rules](extension/docs/projection-windows.md). Updated for Hunter Progression on 31 December 2026.
 
 ---
 
@@ -13,7 +13,7 @@ CF Hunter is a Chrome Extension and Backend System that overlays RPG (Role-Playi
 Competitive programming (CP) is notoriously grueling. Burnout, rating anxiety, and repetitive grinding often push talented developers away. CF Hunter was built to reintroduce excitement, dopamine, and a sense of tangible, long-term progression into the CP grind.
 
 ### Which problems of Codeforces does it solve?
-- **Rating Anxiety:** Standard CF emphasizes rating drops, which discourages practice. CF Hunter emphasizes "Hunter Level" and "Experience," which only goes up as you solve problems.
+- **Rating Anxiety:** Standard CF emphasizes rating drops, which discourages practice. CF Hunter emphasizes "Hunter Level" and "Experience," which rewards verified first solves gradually (rating loss or recalibration may adjust level).
 - **Boring UI:** Codeforces is functional but visually dated. CF Hunter injects a stunning, futuristic glassmorphic UI.
 - **Lack of Short-Term Goals:** Knowing what problems to solve is hard. CF Hunter classifies problems as "Monsters" and visually tells you if it's an "Equal Match" or a "Catastrophic Risk."
 
@@ -119,17 +119,17 @@ To make competitive programming as addicting and rewarding as playing a high-qua
 - **Problems Defeated:** Total unique AC submissions.
 - **Highest Monster Defeated:** Max problem rating solved.
 - **Active Days / Streaks:** Consistency metrics.
-- **Data Source:** Codeforces `user.status` and `user.rating` APIs.
-- **Update Frequency:** On-demand via the "Sync" button (incremental updates).
+- **Data Source:** Codeforces `user.info`, `user.status` and `user.rating` APIs.
+- **Update Frequency:** Submission-triggered, manual refresh, initial registration and scheduled refresh; submission history merges incrementally after the first checkpoint.
 
 ---
 
 ## Backend Architecture
 
 - **High-Level Flow:** REST API (Node.js/Express) receives request -> Queues job (BullMQ/Redis) -> Streams progress (SSE) -> MongoDB stores result.
-- **No Raw Storage:** MongoDB Atlas 512MB limit forced a rule: The backend NEVER stores raw submissions permanently. It aggregates 50,000 submissions into frequency maps (e.g., `{"800": 150}`) in memory, saves the map, and drops the raw data.
-- **Incremental Fetch:** Uses `lastSubmissionId`. If a user with 50,000 submissions solves 1 new problem, the backend fetches only that 1 submission and mathematically merges it into the frequency map (O(1) space).
-- **Rate Limiting:** Collector employs smart back-off to respect CF's 1 req/sec limit.
+- **No Raw Storage:** MongoDB Atlas 512MB limit forced a rule: The backend does not store raw submissions permanently. It stores aggregate maps, compact solved-problem/activity masks, exact exceptional keys and bounded receipts together with the profile.
+- **Incremental Fetch:** Uses `lastSubmissionId` and pending IDs as a fetch boundary; reads newer submission pages and merges first-solve maps without replaying prior history. State grows with distinct contests, exceptional keys, activity blocks and aggregate keys, not an entire submission array.
+- **Rate Limiting:** Collector paces requests at a minimum two-second interval per engine process.
 
 ---
 
@@ -143,7 +143,7 @@ To make competitive programming as addicting and rewarding as playing a high-qua
   5. Compute Level & Mana
   6. Build Skill Profile
   7. Register Hunter (MongoDB)
-- **Determinism:** The Engine is a pure function. Given the same CF data, it will always output the exact same Hunter Profile.
+- **Determinism:** The Engine is a pure function. The pure metric computation derives the same values from identical data, configuration and checkpoint; profile timestamps reflect computation time.
 
 ---
 
@@ -176,8 +176,8 @@ To make competitive programming as addicting and rewarding as playing a high-qua
 
 ## Performance
 
-- **Startup Time:** <5ms render time from Chrome Local Storage.
-- **Backend Sync:** A user with 10,000 submissions syncs incrementally in <500ms.
+- **Startup:** Cached profiles allow local rendering while the engine is queried.
+- **Backend Sync:** Incremental submission pages avoid full-history recollection; real latency depends on Codeforces, the queue, network and Render cold starts.
 - **Memory:** Shadow DOM ensures the browser isn't overwhelmed by heavy virtual DOM diffing.
 
 ---
@@ -185,7 +185,7 @@ To make competitive programming as addicting and rewarding as playing a high-qua
 ## Privacy
 
 - **Data Collected:** ONLY public Codeforces data (handle, submissions, rating).
-- **Authentication:** None required. No passwords stored.
+- **Authentication:** Public-handle lookup with no passwords; this is not account-ownership authentication.
 - **Security:** Fully read-only system. It cannot modify your Codeforces account.
 
 ---
@@ -209,16 +209,16 @@ To make competitive programming as addicting and rewarding as playing a high-qua
 ## FAQ
 
 **Q: Does this violate Codeforces rules?**
-A: No. It uses the official public Codeforces API and only modifies the DOM visually on your local machine.
+A: It uses public Codeforces data and the overlay does not change Codeforces submissions or official data. Compliance with contest rules is the user’s responsibility.
 
 **Q: Will it slow down my contest?**
-A: No. The extension relies on cached data during contests and defers all heavy calculations to our external backend server.
+A: The extension uses cached data and defers heavyweight calculations to the engine; actual performance depends on the browser and network.
 
 **Q: Does it modify my submissions?**
-A: Impossible. The extension and backend are completely read-only.
+A: No, the extension observes submissions and the engine only reads Codeforces, while saving its own Hunter profiles.
 
 **Q: Can I disable the animations?**
-A: Yes, a minimal mode is planned in the extension options.
+A: The reduced-motion preference disables projection/idle glitch animations; Option+S/Alt+S hides/restores the workspace.
 
 ---
 
@@ -236,8 +236,8 @@ Born out of the frustration of competitive programming burnout. The realization 
 
 ## Technical Highlights
 
-- Aggregated $O(1)$ space complexity for lifetime submission histories.
-- Flawless Shadow DOM CSS isolation against a 15-year-old legacy website.
+- Incremental checkpoint storage with compact solved-problem/activity masks, aggregate maps and bounded receipts.
+- Shadow DOM component styling isolates the HUD from Codeforces CSS.
 - Seamless, unnoticeable background synchronization via BullMQ and SSE.
 
 ---
@@ -250,6 +250,18 @@ Born out of the frustration of competitive programming burnout. The realization 
 ---
 
 ## Release Notes
+
+**Hunter Progression (engine 1.2.1, 31 December 2026)**
+- Incremental checkpointed history, verified first-solve XP, bounded receipts and
+  sustained difficulty coverage to stabilize Level/Mana.
+- Instant estimated XP on live AC with authoritative reconciliation; no XP for
+  duplicate solves or non-AC verdicts. XP is not a permanent visible stat.
+- Independent holographic projections, manual acknowledgement, Option+S/Alt+S
+  workspace toggle, separate Skills Required information, contrast improvements
+  and main-header diamond opening the real extension popup.
+- Development backend remains selectable in Options; fresh installs default to
+  Production. No sound effects.
+
 
 **v1.0.0 (Launch Edition)**
 - Core Engine deployed.

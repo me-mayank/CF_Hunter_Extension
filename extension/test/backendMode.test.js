@@ -7,7 +7,10 @@ test('development, local, and production use separate caches and correct URLs', 
         get: async keys => Object.fromEntries(keys.map(key => [key, values[key]])),
         set: async data => Object.assign(values, data)
     } } };
-    expect(await getBackendMode()).toBe('staging');
+    expect(await getBackendMode()).toBe('production');
+    values.localBackend = true;
+    expect(await getBackendMode()).toBe('local');
+    values.localBackend = false;
     for (const mode of ['staging', 'local', 'production']) {
         values.backendMode = mode;
         expect(await backendURL()).toBe(BACKEND_URLS[mode]);

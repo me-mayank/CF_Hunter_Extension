@@ -24,7 +24,14 @@ Install the extension using the banner above, then open your [Codeforces profile
 1. Clone this repository with `git clone https://github.com/me-mayank/CF_Hunter_Extension.git`.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Click **Load unpacked** and select the `extension/` folder that contains `manifest.json`.
-4. For branch testing, select **Development (Render)** in the extension options (the default for this branch). If running the matching development engine on your Mac, select **Local (localhost:3000)** instead.
-5. Reload your Codeforces tab and register your own handle from the Hunter profile. Submit a problem while signed in. A final verdict opens a temporary notification. A first accepted solve shows its verified XP, and a repeat solve confirms +0 XP.
+4. For branch testing, explicitly select **Development (Render)** in the extension options (fresh installs default to Production). If running the matching development engine on your Mac, select **Local (localhost:3000)** instead.
+5. Reload your Codeforces tab and register your own handle from the Hunter profile. Submit a problem while signed in. A final verdict opens a notification that stays until ACKNOWLEDGE or × (or page navigation). A first accepted solve shows its estimated XP immediately, then reconciles with the verified reward. A repeat solve confirms +0 XP.
+
+## Technical documentation
+
+- [System architecture and progression](CF_Hunter_System_Design.md)
+- [Extension PRD](Hunter_extension_prd.md) and [implementation handoff](Hunter_extension_implementation_plan.md)
+- [UI design system](extension/docs/design_system.md) and [projection behaviour](extension/docs/projection-windows.md)
+- Test from `extension/`: `npm ci && npm test -- --runInBand`.
 
 Built by [Mayank Tripathi](https://github.com/me-mayank).

@@ -1,10 +1,10 @@
 # Hunter System UI - Design System & Architecture
 
-This document tracks UI logic rules and narrative mapping decisions for the Hunter System extension.
+This document tracks analysis/scale and narrative mapping decisions for the Hunter System extension. For the implemented shell, palette, controls and notification lifetimes, see [SYSTEM Design System](../extension/docs/design_system.md) and [SYSTEM projections](../extension/docs/projection-windows.md).
 
 ## 1. Scale Distinctions: Rating vs. Mana Power
 
-There is a critical distinction between a Hunter's Codeforces Rating and their Mana Power. **Mana Power is a weighted composite** (rating + Combat Proficiency + Contest Experience + Problem Diversity + Active Days) normalized to a 0–5000 scale. **Codeforces Rating** is the standard Elo scale (0–3800). Because these scales diverge significantly for active Hunters, they must be compared correctly.
+There is a critical distinction between a Hunter's Codeforces Rating and their Mana Power. **Mana Power is a weighted composite** (rating + Combat Proficiency + Contest Experience + sustained difficulty coverage + Active Days + bounded verified XP bonus) normalized to a 0–5000 scale. **Codeforces Rating** is the official Codeforces rating scale; it is not capped by the HUD. Because these scales diverge significantly for active Hunters, they must be compared correctly.
 
 ### Monster Threat Classification (Rating vs. Rating)
 - **Rule**: Monster Threat Classification compares the problem's rating against the Hunter's **Codeforces rating** (same scale).
@@ -49,3 +49,13 @@ We use a 3-tier scale for the HUD typography to create proper focal hierarchy:
 - **Tier 1 (Hero)**: 38px, bold, heavy glow (`.sys-tier-1`). Use for one focal element per section.
 - **Tier 2 (Supporting)**: 18px, medium (`.sys-tier-2`). Use for context directly tied to the hero.
 - **Tier 3 (Ambient)**: 14px, muted color (`.sys-tier-3`). Use for labels, references, and satellite chips.
+
+## 3. Progression and live submission feedback
+
+The displayed entropy-based diversity metric is not the diversity input to level
+or Mana. Engine 1.2.1 uses sustained coverage (up to ten first solves per standard
+difficulty bucket) plus a bounded verified XP bonus to prevent new-bucket spikes.
+The client cannot award XP or change those derived metrics. It calculates an
+estimated reward while the user is attempting a problem, observes final verdicts
+on the page, and reconciles with the engine's first-solve receipt. Full authoring
+and persistence rules are in [the technical design](../CF_Hunter_System_Design.md).

@@ -7,7 +7,7 @@ export const BACKEND_URLS = {
 export async function getBackendMode() {
     const { backendMode, localBackend } = await chrome.storage.local.get(['backendMode', 'localBackend']);
     if (Object.hasOwn(BACKEND_URLS, backendMode)) return backendMode;
-    return localBackend ? 'local' : 'staging';
+    return localBackend ? 'local' : 'production';
 }
 
 export async function backendURL() {

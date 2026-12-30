@@ -1,18 +1,18 @@
 # Hunter System — Extension PRD
 
-Version: 1.0
-Status: Draft, ready for build
+Version: 1.1 — Hunter Progression
+Status: Implemented design and release criteria, updated 31 December 2026
 Scope: **Chrome Extension (frontend/runtime) ONLY.** The backend (Hunter Engine) is already built and deployed. This document defines the client that consumes it.
 
-Deployed backend base URL: `https://cf-hunter-system.onrender.com`
+Backend modes: Production (default for new installations) `https://cf-hunter-system.onrender.com`, Development `https://cf-hunter-progression-dev.onrender.com`, Local `http://localhost:3000`. Select Development explicitly in Options when testing. See [current system design](CF_Hunter_System_Design.md).
 
 ---
 
 ## 1. Purpose of This Document
 
-The Hunter Engine backend is live at the URL above. This PRD defines the **Chrome Extension** that turns Codeforces into the Hunter System's holographic overlay, consuming that backend's REST + SSE API. It is derived from the extension-facing sections of the three original source docs (`product_prd.md`, `backend_engine_prd.md`, `storage.md`) plus the backend's actual, deployed API surface.
+The Hunter Engine is deployed in separate production and development environments. This PRD defines the **Chrome Extension** that turns Codeforces into the Hunter System's holographic overlay, consuming that backend's REST + SSE API. It is derived from the extension-facing sections of the three original source docs (`product_prd.md`, `backend_engine_prd.md`, `storage.md`) plus the backend's actual, deployed API surface.
 
-The backend is the single source of truth for anything expensive or historical (Hunter Rank, Level, Mana, Combat Proficiency, Skill Affinities, etc.). The extension must not recompute, cache-and-drift, or override any of those values — it only renders them and computes lightweight, page-local values.
+The backend is the single source of truth for anything expensive or historical (Hunter Rank, Level, Mana, Combat Proficiency, Skill Affinities, etc.). The extension renders engine-owned values and computes lightweight, page-local presentation values. Its local XP estimate is provisional and can never override verified progression.
 
 ---
 
@@ -28,12 +28,16 @@ Gate classification mapping (from source docs, used for display labels only):
 
 | Codeforces Contest Type | Gate Classification |
 |---|---|
-| Div 4 | E-Rank Gate |
+| Div 4 | D-Rank Gate |
+| Div 3 | C-Rank Gate |
+| Div 2 | B-Rank Gate |
+| Div 1+2 | A-Rank Gate |
+| Div 1 / ICPC | S-Rank Gate |
 | Educational | Training Gate |
 | Gym | Simulation Gate |
 | Global Round | National Gate |
 
-(Other contest types not explicitly listed need a mapping decision — see §11 Open Items.)
+(Special rounds, other patterns and unknown types are handled by the classification constants.)
 
 ---
 
@@ -48,32 +52,27 @@ Gate classification mapping (from source docs, used for display labels only):
 
 ## 4. Non-Goals
 
-- No backend logic duplicated client-side. If a value is in the Hunter Profile, the extension displays it — it does not derive its own version.
+- Do not duplicate or override authoritative Hunter Profile metrics. The pure XP formula is intentionally mirrored only for a provisional reward preview.
 - No modification of Codeforces DOM content itself (text, forms, submission actions) — only an overlay.
-- No new backend endpoints invented by the extension team; if something's missing, it's a backend PRD change, not a client-side workaround.
+- Use the documented API contract for the selected backend; no client-only award or undocumented write access.
 - No account linking / OAuth — Hunter identity is just the Codeforces handle visible on the page.
 
 ---
 
 ## 5. Architecture
 
-```
-Codeforces Page (DOM)
-        │
-        ▼
-Content Script(s)          — reads current page context (problem/contest/profile), injects HUD
-        │
-        ▼
-Background Service Worker  — owns all network calls to the backend (fetch + SSE), message-passes to content scripts
-        │
-        ▼
-https://cf-hunter-system.onrender.com   (REST + SSE — already deployed, treated as a black box)
-        │
-        ▼
-chrome.storage.local        — short-lived client cache of Hunter Profiles (not a source of truth, just to avoid refetching on every navigation)
+```text
+Codeforces page → content script (DOM, HUD, submission tracker, SSE)
+                        ├─ page sessionStorage (submission intent, XP previews)
+                        ├─ chrome.storage.local (mode-scoped profile cache)
+                        └─ background service worker → REST → selected Hunter Engine
+                            chrome.storage.session (notification claims)
 ```
 
-Why the background service worker owns network calls (Manifest V3 detail): content scripts run in the context of `codeforces.com` and are subject to that page's CSP; routing all backend calls through the service worker avoids CSP/cross-origin friction and centralizes API logic in one place.
+Backend REST calls use the Manifest V3 service worker. Long-lived registration/
+refresh SSE is owned by the content script, avoiding worker lifetime issues.
+Live Codeforces verdict detection and public API fallback also run in the content
+script. See the architecture and source map in [the technical design](CF_Hunter_System_Design.md).
 
 ---
 
@@ -87,8 +86,9 @@ Why the background service worker owns network calls (Manifest V3 detail): conte
 | Gate Analysis / Gate Classification / Gate Status | ❌ | ✅ |
 | Recommended Hunter Rank / Estimated Difficulty | ❌ | ✅ |
 | HUD Rendering / Scan Animation / SYSTEM Windows / Notifications | ❌ | ✅ |
+| First-solve XP, hidden progression, duplicate detection | Authoritative | Estimated preview and receipt reconciliation only |
 
-The extension's only "intelligence" is: **current page + Hunter Profile (already computed) → instantaneous, disposable, page-scoped presentation logic.** Nothing computed here is persisted anywhere.
+The extension's only "intelligence" is: **current page + Hunter Profile (already computed) → instantaneous, disposable, page-scoped presentation logic.** Disposable reward previews and submission intents may be stored in the tab session; they are not authoritative progression.
 
 ---
 
@@ -97,9 +97,9 @@ The extension's only "intelligence" is: **current page + Hunter Profile (already
 ### 7.1 Hunter Profile Retrieval
 
 - On first detecting a Codeforces handle on a page (own profile, someone else's profile, a submission author, etc.), the extension calls:
-  - `GET https://cf-hunter-system.onrender.com/hunter/{handle}`
+  - `GET {selectedBackend}/hunter/{handle}`
 - Possible responses (per the deployed API):
-  - `200` → Hunter Profile ready. Cache in `chrome.storage.local` with a short TTL (e.g. 15 min) keyed by handle, and render the HUD.
+  - `200` → Hunter Profile ready. Cache in `chrome.storage.local` with a short TTL (e.g. 15 min) keyed by backend mode and handle, and render the HUD.
   - `202 { status: "PROCESSING", jobId }` → Show the "Unknown Hunter Detected — Register this Hunter? [ Analyze ]" SYSTEM prompt (§7.3) if this is a first-time registration, or a lightweight "still analyzing" indicator if a job is already in flight.
   - `404` → Handle isn't a real Codeforces user; show a neutral "not found" state, don't retry automatically.
   - `429` / network error / cold-start timeout → Show a "SYSTEM temporarily unreachable" state with a manual retry action; never spin forever (see §9 Non-Functional Requirements on Render cold starts).
@@ -129,7 +129,7 @@ Each line must only advance when the corresponding backend SSE event actually ar
 
 ### 7.4 Realtime Progress (SSE)
 
-- Open `EventSource` (or a `fetch` + `ReadableStream` reader, since `EventSource` can't be proxied as easily through a service worker in MV3 — see §11 Open Items) against `GET /hunter/{handle}/events` while a job is `PROCESSING`.
+- Open the content-script-owned SSE connection against `GET /hunter/{handle}/events` while a job is `PROCESSING`.
 - Close the connection on receiving `READY`, `FAILED`, or losing visibility of the tab (reopen if the user returns and the job is still in flight).
 - On `READY`, the final SSE payload contains the complete profile — use it directly rather than issuing an extra `GET /hunter/{handle}` call.
 
@@ -137,27 +137,46 @@ Each line must only advance when the corresponding backend SSE event actually ar
 
 - A single, persistent, draggable, collapsible, floating HUD panel injected into every Codeforces page (via a Shadow DOM root to avoid CSS collisions with the host page).
 - Modes: **Threat Analysis, Hunter Analysis, Gate Analysis, Hunter Status, Quest Mode.** Mode is selected based on page type (see §7.7) but user can manually switch.
-- Persists position/collapsed-state across page navigations within the same tab session (in-memory or `chrome.storage.session`), not across browser restarts unless explicitly desired.
+- Main HUD position/state use tab-local sessionStorage; individual projections stay independent in the current document.
 - Only one HUD instance exists per tab at a time.
 
-### 7.6 SYSTEM Windows (temporary overlays)
+### 7.6 SYSTEM windows and instant reward feedback
 
-Short-lived, auto-dismissing overlays layered above the HUD for moment-to-moment events, e.g.:
+- All projections share a frame, glass, centred header and independent
+  720ms/460ms diamond-to-line opening/closing motion. Main HUD width remains
+  600px on desktop. Auxiliary panels take vacant square-ring positions, adapt
+  to small screens and never globally blur/block other windows. No sound.
+- Each window has its own close control. Information and reward notices have
+  a conspicuous full-width ACKNOWLEDGE footer. No automatic dismissal timer.
+  Option+S (macOS)/Alt+S restores or hides the current set with their animations
+  and positions; dismissed windows stay dismissed. Full page unload removes
+  projections. Main-header diamond opens the extension's native action popup
+  with a standalone fallback.
+- Prepare XP locally when the problem opens with a rating-based calculation and
+  tab-session cache; preflight the read-only prior-solve checkpoint in parallel.
+  Track live accepted/wrong-answer/etc. verdicts from owned submission rows,
+  independent of the Codeforces API fallback. Show estimated XP on AC without
+  waiting for the engine (or +0 for known duplicate); when metadata is missing,
+  show the verdict without an invented amount.
+- Signal only the submission ID to the engine. The authoritative receipt
+  confirms/adjusts the existing window. If an already acknowledged numeric
+  estimate differs, show a correction; matching verification does not reopen it.
+  Failed verdicts earn no XP and no penalty. XP is transient, not a permanent
+  HUD stat. Refresh cached profile only from the engine.
+- A whole level gain or higher rank tier in same-handle, same-engine-version
+  profiles yields a milestone; a migration/calibration must not masquerade as
+  an earned promotion. Achievement systems remain future work.
 
-- Monster Defeated (detected via page state, e.g. an "Accepted" verdict appearing on a submission page the user is viewing)
-- Hunter Promotion (rank/level milestone crossed, detected by diffing the newly fetched profile against the last cached one)
-- Achievement Unlocked
-
-These never replace the HUD and never block interaction with the underlying Codeforces page.
+See [projection specification](extension/docs/projection-windows.md).
 
 ### 7.7 Page Detection & Live Runtime Calculations
 
-The extension must detect which Codeforces page it's on and compute the following **entirely client-side**, using only the current page's DOM + the already-fetched Hunter Profile (no backend calls beyond the initial profile fetch):
+The extension computes the following presentation-only analysis locally from page data and the cached Hunter Profile. Separate asynchronous reward preflight and submission verification may call the backend.
 
 **Monster Analysis** (on a problem page):
 ```
 Problem Rating (scraped from page) − Hunter Rating (from profile) = Threat Difference
-→ map to Monster Threat Level (Very Easy / Easy / Equal / Dangerous / Extreme / Catastrophic)
+→ map to Monster Threat Level (Safe Zone / Low Threat / Equal Threat / Dangerous / Very Dangerous / Catastrophic)
 → map to a display color
 → display Recommended Hunter Rank / Estimated Difficulty
 ```
@@ -220,6 +239,8 @@ A "scan" affordance (e.g. right-click context menu entry or an in-HUD button) th
 | `GET` | `/hunter/:handle` | Profile fetch / registration trigger |
 | `GET` | `/hunter/:handle/status` | Lightweight status poll (SSE fallback) |
 | `POST` | `/hunter/:handle/refresh` | Manual "force refresh" action in the HUD (rate-limited backend-side) |
+| `GET` | `/hunter/:handle/reward-preview/:contestId/:index` | Read-only rating and prior-solve checkpoint hint |
+| `POST` | `/hunter/:handle/submissions/:id` | Authoritative verdict/reward receipt or 202 processing |
 | `GET` | `/hunter/:handle/events` | SSE registration/refresh progress |
 | `GET` | `/hunter/:handleA/compare/:handleB` | Relative Hunter Comparison raw data |
 | `GET` | `/healthz` | Extension startup check / "SYSTEM online" indicator |
@@ -228,13 +249,18 @@ The extension must treat this as a fixed contract — if a response shape doesn'
 
 ---
 
-## 11. Open Items / Decisions Needed During Build
+## 11. Resolved design decisions and remaining validation
 
-1. **Full Gate Classification mapping** — only 4 contest types are mapped (§2); Div 1/Div 2/Div 3/ICPC-style/Kotlin Heroes etc. need explicit classifications before Gate Analysis can cover all contest types.
-2. **SSE via Manifest V3 service worker** — native `EventSource` isn't ideal inside a service worker (no persistent connection guarantees once the worker goes idle). Decide between: (a) opening the SSE connection from the content script's page context instead, or (b) using a `fetch` streaming reader in the service worker with keep-alive alarms. Needs a concrete decision in the implementation plan.
-3. **Achievement/Milestone diffing** — "Hunter Promotion" and "Achievement Unlocked" SYSTEM Windows require comparing the new profile to the last cached one; the exact diff rules (what counts as a "promotion") aren't defined in the source docs and need a v1 scope decision.
-4. **Threat Level thresholds** — the six-tier scale (Very Easy → Catastrophic) needs concrete rating-difference cutoffs; not specified numerically in any source doc.
-5. **Cross-origin cookie/session state** — confirm the backend requires no auth/cookies at all (it appears to be fully public/read-only); if that changes, this PRD's permission model needs revisiting.
+- Gate patterns and threat thresholds are implemented in `shared/constants.js`.
+- SSE belongs to the content script; see the implementation handoff.
+- Milestones use whole-level gains or rank-tier promotions, with handle and
+  engine-version checks.
+- The backend uses public Codeforces data, not OAuth or account ownership
+  authentication. The extension cannot create/edit Codeforces submissions.
+- XP preview and authoritative first-solve reconciliation are implemented.
+  Stale metadata/other tabs/cold backend may require correction. Actual
+  browser, production and database/concurrency smoke testing remain release
+  checks; no claim that every page/form/browser combination has been tested.
 
 ---
 
@@ -245,3 +271,4 @@ The extension must treat this as a fixed contract — if a response shape doesn'
 - Problem pages show correct, instant Threat/Monster analysis with no perceptible delay.
 - The extension never duplicates a backend-owned computation (Hunter Level, Mana, etc.) — those numbers always come verbatim from the API.
 - A cold backend (Render sleep) results in a clear, distinct "waking up" state rather than an ambiguous failure or infinite spinner.
+- An accepted first solve shows immediate estimated XP and reconciles to a verified receipt; a duplicate earns zero. A WA appears on the live verdict without refreshing. Notifications require explicit dismissal.

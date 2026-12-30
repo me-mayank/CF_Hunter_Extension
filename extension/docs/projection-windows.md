@@ -35,6 +35,11 @@ The reduced-motion preference bypasses projection and idle glitch animation.
   and decorations cannot offset them; long headings wrap within their own track.
 - × closes only its own projection. The main HUD can be summoned again from SYSTEM.
 - [i] opens a separate information projection, which stays open until closed.
+- The main-header diamond opens the native browser extension popup. If unavailable,
+  the same manifest popup opens in a focused standalone window.
+- Readable lavender foreground (`#D7A8FF`) distinguishes controls, Threat Analysis
+  monster classification, required skills and Mana value from structural purple.
+  The original rail colours, glass, typography and Mana bar are unchanged.
 - ACKNOWLEDGE closes the information or reward projection that owns the button.
   A high-contrast, full-width dark-glass control with the SYSTEM frame
   palette, clipped corners and HUD action/label typography remains in a dedicated
@@ -63,7 +68,7 @@ The reduced-motion preference bypasses projection and idle glitch animation.
   tables without replaying final historical rows.
   XP is not a permanent visible stat. All SYSTEM notifications, including
   failed verdicts, pending/confirmed rewards, level-up and synchronization
-  messages, remain open until ACKNOWLEDGE or ×. There is no expiry timer.
+  messages, remain open until ACKNOWLEDGE or × in the current document. There is no expiry timer. A full page unload removes in-page projections.
   Hiding/restoring the workspace preserves them. An acknowledged submission
   notice is not recreated by matching verification in the same document, though
   profile synchronization still completes.

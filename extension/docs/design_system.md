@@ -1,77 +1,102 @@
 # SYSTEM Design System
 
-This document outlines the UI guidelines and architectural components for all visual interfaces in the Hunter System extension.
+Current shared components and foreground/accessibility rules. See also
+[SYSTEM projections](projection-windows.md) for window lifetime and motion,
+and [technical architecture](../../CF_Hunter_System_Design.md) for progression.
 
 ## 1. Palette
 
-We use a glowing, navy/cyan holographic aesthetic.
+The in-page SYSTEM shade is dark glass with violet rails, subtle glow and cyan
+travel accents. The popup is its own browser surface. Preserve the in-page palette
+and use semantic danger, skill, and rank colours for information.
 
-- **Background (`--sys-bg`)**: `#050a14` (Deep navy black)
-- **Primary Accent (`--sys-accent`)**: `#3ad6ff` (Electric blue)
-- **Text Primary (`--sys-text`)**: `#d8f0ff` (Off-white / pale blue)
-- **Text Muted (`--sys-text-muted`)**: `#7e99b0` (Desaturated blue/gray)
-- **Glow Soft (`--sys-glow`)**: `rgba(58, 214, 255, 0.4)`
-- **Glow Strong (`--sys-glow-strong`)**: `rgba(58, 214, 255, 0.7)`
+| Token | Value / role |
+|---|---|
+| `--sys-frame-primary`, `--sys-outer-frame` | `#9D00FF`, saturated structural rails/markers |
+| `--sys-frame-secondary` | `rgba(157,0,255,.35)`, secondary decoration |
+| `--sys-glass-bg` | `rgba(10,10,15,.75)`, dark transparent glass |
+| `--sys-frame-dark` | `rgba(12,22,38,.92)`, controls |
+| `--sys-glow`, `--sys-glass-border` | `#C466FF` |
+| `--sys-glow-subtle` | `rgba(196,102,255,.2)` |
+| `--sys-text`, `--sys-text-label`, `--sys-text-muted` | `#E0F2FE`, `#C7D4DF`, `#8092A7` |
+| `--sys-text-violet` | `#D7A8FF`, legible foreground distinct from structural saturation |
+| `--sys-color-level`, `--sys-color-mana` | `#58F27E`, `#AE69FF` |
+| `--sys-color-danger`, `--sys-color-warning` | `#FF6666`, `#FFB454` |
+
+The violet foreground reaches approximately 4.8:1 contrast against the
+brightest nominal white-through-glass background (before gradient darkening),
+compared with 1.7:1 for structural purple. Use it for the monster class, required
+skills heading, information button, Threat Analysis Mana number and shared
+header controls; the Mana bar keeps its original colour. The magic skill pill
+in Threat Analysis uses a brighter violet `#C2B2FF`. Do not globally lighten
+the rails, reduce transparency or add heavy bloom just to make text readable.
+Keep skill/threat colours distinct and use visible hover/focus states.
 
 ## 2. Typography
 
-All numerical data and structural headings use a technical/monospace font.
+- Primary: Orbitron, Exo 2, sans-serif fallback; supporting labels/actions:
+  Rajdhani, bundled Share Tech Mono, monospace fallback.
+- Shared type scale: tier 1 (38px bold), tier 2 (18px medium), tier 3
+  (14px regular/muted), with component-specific smaller labels as needed.
+- Use uppercase in-character labels, restrained letter spacing and numeric
+  formatting via shared terminology utilities where appropriate. Headings are
+  centred with equal-width left/right action tracks. Do not add filler copy.
+- ACKNOWLEDGE uses the supporting HUD/action font, not a visually inconsistent
+  conventional browser button. Keyboard focus and clear hit areas matter.
 
-- **Primary Font**: `Share Tech Mono`, falling back to standard `monospace`.
-- **Formatting**: All numbers greater than 999 must include thousands separators (e.g. `1,418`) via `toLocaleString()`.
-- **Headings**: Bracketed, all caps (e.g., `[ HUNTER STATUS ]`, `[ SYSTEM ONLINE ]`).
+## 3. Components and motion
 
-## 3. Core Components
+- `SystemFrame`: SVG angular corner/rail chrome, travelling accent lines,
+  600px maximum main width, responsive height. `SystemGlass`: dark translucent
+  surface and subtle gradients, no backdrop blur between windows.
+- `SystemHeader`: balanced centered title, close, information where appropriate,
+  and main-header diamond opening the actual extension popup. Each independent
+  window closes separately. `systemWindows.js` composes the shared frame and
+  header for notices and information.
+- `floatingWindow.js` / `windowLayout.js`: drag, stacking, square-ring placement
+  and shared hide/restore management. Compact windows stay responsive.
+- `projectionEffects.js` / `projectionMotion.js`: an 8px equal-sided diamond,
+  a luminous rift/line, rails and restrained content fade, 720ms opening and
+  460ms closing. No large particles, sweep, opening glitch, grid or sound.
+  Reduced motion bypasses projection and idle-glitch effects.
+- Dedicated full-width ACKNOWLEDGE footer, angular focus treatment, independent
+  information projections, thin scroll track when required. Body content scrolls
+  without hiding the action. No dismissal timers.
+- Workspace shortcut: Option+S / Alt+S hides/restores existing projections,
+  preserving their positions, stack and acknowledgement state in the document.
 
-### `.system-panel`
-The base container class for any floating SYSTEM UI (HUD, Milestone notifications, Threat analysis overlays).
-- **Features**: Zero border-radius, backdrop blur, subtle inner/outer box shadows.
+## 4. Terminology
 
-### Angular Corner Brackets
-The `.system-panel` relies on pseudo-elements (`::before` and `::after`) combined with `.system-panel-inner-brackets` to draw the four glowing 90° corner brackets, creating a sci-fi targeting reticle look.
+Source of truth: `src/shared/constants.js` and `src/shared/terminology.js`.
 
-### Animations
-- `.animate-materialize`: A 0.4s entrance animation combining a scale-up, fade-in, and blur-removal to mimic holographic projection.
-- `.scanline-sweep`: A 0.8s top-to-bottom laser sweep used during boot and monster scanning.
-- `.badge-pulse`: A slow, continuous 3s opacity pulse for the ONLINE badge.
+| Rating | Hunter rank label |
+|---|---|
+| 0–1199 | E-Rank |
+| 1200–1399 | D-Rank |
+| 1400–1599 | C-Rank |
+| 1600–1899 | B-Rank |
+| 1900–2099 | A-Rank |
+| 2100–2299 | S-Rank |
+| 2300–2399 | National Hunter |
+| 2400–2599 | Monarch Candidate |
+| 2600–2999 | Monarch |
+| 3000+ | Shadow Monarch |
 
-### Javascript Utilities
-Located in `content/hud/animations.js`:
-- `countUp(el, from, to, duration)`: Animates numeric fields rolling up to their final value.
-- `typeText(el, text, speed)`: Silent terminal-style typewriter effect.
-- `runBootSequence(container, contentEl, onComplete)`: Multi-stage terminal initialization sequence (Connecting... Progress Bar... Scanline).
+Missing rating can be unclassified/unranked. Skill guidance maps math/geometry/
+number theory → Magic; DP → Intelligence; graphs/trees → Perception;
+implementation/brute force → Strength; greedy/two pointers → Agility;
+binary search/data structures → Strategy. Actual affinity counts are supplied
+by the engine; the broader frontend mapping guides problem-solving.
 
-## 4. Terminology Dictionary
+## 5. Reward UX and data integrity
 
-No raw Codeforces vocabulary should ever leak into the UI. Always use `shared/terminology.js` to translate raw strings.
-
-### Rank Translation (`HUNTER_RANK_TIERS`)
-- newbie / pupil → E-Rank Hunter
-- specialist → D-Rank Hunter
-- expert → C-Rank Hunter
-- candidate master → B-Rank Hunter
-- master / international master → A-Rank Hunter
-- grandmaster / international grandmaster → S-Rank Hunter
-- legendary grandmaster → National Level Hunter
-
-### Tag Translation (Skill Affinities)
-- Math, Geometry, Probabilities → **Magic**
-- DP → **Intelligence**
-- Graphs, Trees, DFS → **Perception**
-- Implementation, Brute force, Constructive → **Strength**
-- Greedy, Sortings, Two Pointers → **Agility**
-- Binary Search, Data Structures, Divide & Conquer → **Strategy**
-
-## 5. Gamification Mechanics (NOT Real Statistics)
-
-**Guardrail: Data Integrity**
-The Hunter Engine explicitly does not store global problem submissions (Clear Rates, Average Attempts). Any such stats are fundamentally unfeasible ("Bucket C" data). To maintain trust in real data, gamification mechanics are clearly visually separated and derived entirely from the Threat Level.
-
-### XP Rewards & Penalties
-XP is a fixed formula per threat tier:
-- VERY_EASY: +10 XP / -1 Penalty
-- EASY: +25 XP / -2 Penalty
-- EQUAL: +50 XP / -5 Penalty
-- DANGEROUS: +100 XP / -10 Penalty
-- EXTREME: +250 XP / -25 Penalty
-- CATASTROPHIC: +500 XP / -50 Penalty
+The HUD never claims global clear rates or attempt counts that it cannot obtain.
+Verified XP uses rating difference, not fixed rewards per threat tier:
+`round(clamp(100 × 2^((problemRating − hunterRating) / 400), 10, 500))`.
+Unrated first solve = 25; duplicate AC or failed verdict = 0 with no penalties.
+The browser prepares an estimate and labels it Estimated; the server is the
+authority for verified XP/level/Mana. An engine receipt updates the existing
+window or shows an XP CORRECTION if a numeric estimate already acknowledged
+differs. No "Verifying first-solve XP…" wait screen. Do not show a guessed
+number when the problem metadata is unknown. XP remains transient, and general
+notification visibility lasts until explicit acknowledgement/close or navigation.

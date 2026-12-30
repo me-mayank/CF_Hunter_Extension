@@ -1,182 +1,249 @@
-# CF Hunter System: Complete Technical Architecture & Design Document
+# CF Hunter System — Technical Architecture & Design
 
-Welcome to the internal workings of the **CF Hunter System**. This document breaks down exactly how the Chrome Extension, the Backend Engine, and the Database work together to transform Codeforces into a real-life RPG experience inspired by *Solo Leveling*. 
+Hunter Progression implementation reference (31 December 2026).
+This project overlays original SYSTEM-style RPG feedback on Codeforces without
+changing its official data, submissions, forms or rating.
 
----
+## 1. System boundaries
 
-## 1. The Core Concept
+| Codeforces concept | SYSTEM presentation |
+|---|---|
+| User / rating | Hunter / rating-derived rank |
+| Problem / difficulty | Monster / threat analysis |
+| Contest | Gate |
+| Accepted first solve | Verified XP, hidden cumulative progression |
+| Tags / activity | Skill affinities, active days and streaks |
 
-At its heart, the system seamlessly maps competitive programming elements to RPG mechanics without ever modifying the underlying Codeforces data. It acts as a "System HUD" laid over reality.
+The Chrome extension is the presentation/runtime layer; the Hunter Engine
+is the authority for lifetime statistics; MongoDB remembers verified history.
+The engine's companion [technical design](https://github.com/me-mayank/CF_Hunter_System/blob/dev/hunter-progression/docs/design.md)
+and OpenAPI specification are the authoritative backend details.
 
-| Codeforces Concept | System Translation | Simple Explanation |
-| :--- | :--- | :--- |
-| **Codeforces User** | **Hunter** | You, the player. |
-| **Problem** | **Monster** | An entity you must defeat (solve) to gain EXP. |
-| **Contest** | **Gate / Dungeon** | An event where Monsters spawn and must be cleared within a time limit. |
-| **CF Rating** | **Hunter Rank** | Your official ranking (E-Class through S-Class). |
-| **CF Tags (DP, Graph)** | **Skill Affinities** | Your magical stats (Intelligence, Perception, Strength). |
-
----
-
-## 2. High-Level Architecture
-
-The system is split into three main pillars:
-
-### A. The Chrome Extension (The "Client" or "HUD")
-This is the visual layer you interact with on Codeforces. It is completely localized to your browser.
-- **Page Detection:** It constantly checks what page you are on (Profile, Contest, or Problem).
-- **DOM Injection:** It injects futuristic, glassmorphic UI elements (the HUD) directly into the Codeforces website.
-- **Real-time Threat Analysis:** It calculates immediate threats (e.g., comparing your rank to a problem's difficulty) dynamically on the frontend.
-
-### B. The Backend Engine (The "Architect")
-A Node.js server that handles the heavy lifting.
-- **Data Collector:** It securely fetches public Codeforces API data (your rating, all your submissions, your contest history).
-- **Pure Computation:** It calculates complex, lifetime metrics (like Mana Power and Hunter Level) so the Extension doesn't have to freeze your browser doing heavy math.
-- **Job Queue:** Calculations are done asynchronously. When you register, a background job processes your massive submission history without blocking the system.
-
-### C. The Database (MongoDB Atlas)
-A lightweight, fast NoSQL database.
-- **Storage Rule:** We *never* store raw Codeforces API payloads permanently to save space. We only store the **final computed Hunter Profiles**.
-- **Incremental Refreshes:** The database tracks the ID of your last submission. The next time you refresh your profile, it only fetches *new* submissions since that ID, making updates lightning fast.
-
----
-
-## 3. How Features & Metrics Are Calculated
-
-The Backend Engine calculates your stats deterministically. Nothing is random; every number is a mathematical reflection of your public Codeforces data.
-
-### 3.1. Combat Proficiency (Weightage Score)
-*What it is:* A measure of your raw battle experience.
-*How it's calculated:* Solving harder problems gives exponentially more points. 
-- Solving an 800-rated problem (a Goblin) gives 1 point.
-- Solving a 1600-rated problem (a Dragon) gives 25 points.
-- Solving a 2300-rated problem gives 115 points.
-*Calculation:* The system groups all your solved problems by rating, multiplies the count by the rating's weight, and sums them up.
-
-### 3.2. Hunter Level (Lifetime Progression)
-*What it is:* A slow-moving metric representing your lifetime achievements. It rarely decreases.
-*How it's calculated:* It is a weighted average of 5 pillars (each normalized from 0 to 100):
-- **20%** Rating Score
-- **20%** Problem Diversity (solving different ratings, not just spamming 800s)
-- **20%** Contest Experience (how many contests you've done)
-- **20%** Active Days (consistency)
-- **20%** Combat Proficiency
-*Example:* Even if your Codeforces rating drops because of one bad contest, your Hunter Level will remain stable because it values your lifetime consistency and problem-solving history.
-
-### 3.3. Mana Power (MP)
-*What it is:* Your current, active combat capability. It changes much faster than Hunter Level.
-*How it's calculated:*
-- **35%** Rating Score
-- **25%** Combat Proficiency
-- **15%** Contest Experience
-- **15%** Problem Diversity
-- **10%** Active Days
-*Example:* If you suddenly solve a bunch of hard problems or spike in rating, your Mana Power will surge dramatically, indicating you are "overflowing with energy" for current combat.
-
-### 3.4. Skill Affinities
-*What it is:* Your unique combat style based on the types of problems you solve.
-*How it's calculated:* The engine counts the tags on every problem you've ever solved and maps them:
-- **Implementation / Brute Force** → **Strength**
-- **Dynamic Programming** → **Intelligence**
-- **Graphs / Trees** → **Perception**
-- **Math / Number Theory** → **Magic**
-- **Greedy / Two Pointers** → **Agility**
-- **Binary Search / Data Structures** → **Strategy**
-*Example:* If you solve 500 DP problems and 10 Math problems, the system will classify you as a **"Mage-Type Hunter"** with massive Intelligence stats.
-
----
-
-## 4. Extension-Side Interactions (The HUD)
-
-When you browse Codeforces, the Extension runs localized scripts to analyze your immediate surroundings.
-
-### 4.1. Gate Analysis (Contests)
-When you visit a Contest page, the system classifies it as a Gate:
-- **Div. 4** = D-Rank Gate
-- **Div. 3** = C-Rank Gate
-- **Div. 2** = B-Rank Gate
-- **Div. 1 + 2** = A-Rank Gate
-- **Div. 1 / ICPC** = S-Rank Gate
-
-**Relative Threat Level:** The extension compares the Gate's Rank directly against your Hunter Rank. 
-- *Example:* If you are a C-Rank Hunter entering an A-Rank Gate (Div 1+2), the system will flash a **CATASTROPHIC RISK** (Red) warning and project an *Extreme Level-up Potential* if you survive. If you are an S-Rank Hunter in a D-Rank Gate (Div 4), it will show **NO THREAT** (Green).
-
-### 4.2. Monster Analysis (Problems)
-When you open a Problem page, the extension scans it as a Monster.
-- **Classification:** An 800-rated problem is a Goblin. A 1600-rated problem is a Dragon. A 3000+ rated problem is a Monarch.
-- **Combat Assessment:** It compares the Monster's rating to your Codeforces rating. If the monster is exactly your rating, it's an **EQUAL COMBATANT**. If it's 200+ points higher, it's a **DANGEROUS COMBATANT**.
-- **Required Affinities:** It reads the problem's tags and tells you what stats you need (e.g., "Requires High Intelligence and Agility").
-
----
-
-## 5. Database Storage & Optimization
-
-Because competitive programmers can have tens of thousands of submissions, storing every submission individually would crash our free-tier database. 
-
-**How we store data efficiently:**
-We use a technique called **Aggregation**. Instead of storing:
-`[Problem 1 (800), Problem 2 (800), Problem 3 (900)]`
-
-We store a summarized **Monster Distribution Map**:
-```json
-{
-  "monsterDistribution": {
-    "800": 2,
-    "900": 1
-  }
-}
+```text
+Codeforces DOM ── content script ── SYSTEM projections (isolated Shadow DOM)
+       │                │                  ↑
+       │                ├─ tab sessionStorage (submission intent, reward preview)
+       │                ├─ chrome.storage.local (cached Hunter profiles)
+       │                └─ service worker ── REST ── Hunter Engine
+       └─ local public API fallback          SSE       │
+                            content script ←───────────┤
+                                             BullMQ / Redis
+                                                    │
+                                       Codeforces public API + MongoDB
 ```
-This means a Hunter with 10 submissions and a Hunter with 50,000 submissions both take up the *exact same amount of database space*! 
 
-**The Update Cycle:**
-1. You request a profile update via the Extension.
-2. The Backend Engine checks the `lastSubmissionId` in your database profile.
-3. It asks Codeforces *only* for submissions that happened after that ID.
-4. It mathematically merges the new data into your existing summarized maps.
-5. It recalculates your Hunter Level and Mana Power in milliseconds.
-6. The database saves the new summary, and the Extension HUD updates beautifully on your screen.
+The service worker owns short backend REST calls and cross-tab notification
+claims. The content script owns page observation, pure runtime calculations,
+SSE registration/refresh streams and UI. All backend-computed profile fields
+are rendered as returned; only the **provisional** reward shares the engine's
+reward formula locally for responsiveness.
 
----
+## 2. Engine and database design
 
-## 6. Deep Dive Technicalities
+### 2.1 Incremental history merge
 
-For the system architects and engineers, here is a look under the hood at the complex mechanisms powering the CF Hunter System.
+Registration or migration of a legacy profile builds the initial checkpoint from
+available public submission history. The worker then reads newer submission
+pages (100 at a time) until the last processed ID, revisiting outstanding verdicts
+where necessary. User info and rating history are still fetched at each worker
+sync. Older finalized rejudges and changed problem ratings require a full rebuild
+(`POST /hunter/:handle/refresh?rebuild=1`, subject to manual cooldown).
 
-### 6.1 Backend Technical Details
-The Node.js Backend is designed for high concurrency and determinism without blocking.
+A profile and its checkpoint are saved atomically using a MongoDB revision
+check. Persisted checkpoint schema 1 includes:
 
-- **Job Queueing (BullMQ & Redis):** Computing a Hunter's profile requires parsing up to 50,000 submissions. To ensure the API remains blazing fast (returning a response in <200ms), heavy computations are offloaded to a **Background Job Queue**. When you request a sync, the server instantly returns a `202 ACCEPTED` status and a Job ID, moving the heavy lifting to a background worker.
-- **Server-Sent Events (SSE):** While the background worker processes the profile, how does the frontend know what's happening? Instead of making the frontend constantly "ask" the server (Polling), we use a real-time gateway via **SSE**. The server actively pushes events (e.g., `COLLECTING_BATTLE_RECORDS`, `COMPUTING_MANA`) directly to the extension, triggering the futuristic boot sequence animation you see in the HUD.
-- **Rate Limiting & Safety:** Codeforces limits API requests to ~1 per second. If thousands of hunters sync at once, the system would get IP-banned. The Backend Collector uses intelligent, back-off retry logic to throttle its own requests, ensuring perfect compliance with Codeforces limits.
-- **No Raw Storage Policy:** Due to our MongoDB Atlas limits (512MB free tier constraint), the engine operates purely in-memory. Raw JSON payloads from Codeforces are streamed into the Engine, summarized into the `monsterDistribution` map, and immediately discarded. The raw data *never* touches the permanent database.
+- last submission ID, pending IDs, and last whole-level target;
+- one solved-problem A–Z bitmask per numeric contest, plus exact exceptional keys
+  (A1 and A2 are distinct from A);
+- 30-bit UTC epoch-day blocks for active days and streaks;
+- first-solve difficulty and tag frequency maps, hidden `totalXP`, and the most
+  recent 64 verdict receipts.
 
-### 6.2 Extension Technical Details
-The Chrome Extension focuses heavily on isolation and performance.
+No raw Codeforces submission history is saved permanently. Space is compact
+rather than constant: it grows with distinct contest keys, exceptional problems,
+active day blocks, aggregate keys and pending attempts. On repeat AC the profile
+may record an active day, but it does not award XP or add another solved problem
+or tag count. Concurrent jobs compare revisions so a stale worker cannot replace
+a newer checkpoint; replaying a processed receipt does not award twice.
+The private checkpoint is not exposed in public Hunter profiles.
 
-- **Shadow DOM for CSS Isolation:** Codeforces has very old, generic CSS (like styling all `div` or `table` elements globally). If we injected our modern Glassmorphism CSS directly into the page, it would destroy the Codeforces layout, and their CSS would destroy ours. To solve this, all UI components (like the HUD and Gate Analysis windows) are injected using the **Shadow DOM**. This creates an impenetrable barrier—our glowing cyan animations cannot leak out, and Codeforces' legacy CSS cannot leak in.
-- **Web Components:** Every widget (the Mana Gauge, the System Header, the Hunter Profile) is built as a native Custom HTML Element (e.g., `<system-frame>`). This allows the codebase to remain highly modular without using heavy frameworks like React or Vue, keeping the extension incredibly lightweight.
-- **Local Chrome Storage (Caching):** Re-fetching your profile from our backend on every page load would be slow. The extension uses `chrome.storage.local` to cache your parsed Hunter Profile. The HUD renders instantly from the local cache within 5 milliseconds of opening a tab. It only hits the network if you actively click the "Sync" button.
-- **Dynamic Page Detection:** Instead of running heavy scripts on every page, a `pageDetector.js` module instantly analyzes the URL and DOM upon load. It immediately shuts off features that aren't needed (e.g., disabling the Monster Analysis engine if you aren't actively on a `/problem/` URL path).
+### 2.2 Reward and progression
 
-### 6.3 Server Optimization & DP-Like Data Storage
-Handling competitive programmers with over 50,000 lifetime submissions requires extreme algorithmic efficiency.
-- **Dynamic Programming (DP) State Storage:** Instead of recalculating your Hunter Level from scratch every time you solve a new problem, the backend stores your profile as a "Memoized State" (just like in DP). Your database document tracks the `lastSubmissionId`. When you sync, the server only fetches submissions *newer* than this ID, mathematically merging them into your existing state.
-- **Aggregated Maps over Arrays:** The backend never stores an array of your solved problems. Instead, it aggregates them into frequency maps (e.g., `monsterDistribution: { "800": 150, "1600": 45 }`). This ensures that $O(N)$ space complexity becomes $O(1)$ constant space, regardless of how many problems you solve.
+One first accepted solve earns the following XP, calculated at the server using
+rating at the actual submission time:
 
-### 6.4 Zero-Friction Authentication (No Login Required)
-How does the system know who you are without asking for a password or OAuth login?
-- **DOM Scraping Engine:** The extension includes a highly specialized `profileScraper.js` script. Codeforces embeds the currently logged-in user's handle directly in the top-right header of the webpage.
-- **Silent Extraction:** The script silently reads the DOM (`document.querySelectorAll('.lang-chooser a')`), locates the anchor tag linking to `/profile/`, and extracts the text content. It instantly binds your browser session to that Hunter profile, achieving completely secure, zero-friction authentication without you ever typing a password.
+```text
+round(clamp(100 × 2^((problemRating − hunterRating) / 400), 10, 500))
+```
 
-### 6.5 The "Analyze New Hunter" (Registration) Flow
-When a Codeforces user is analyzed by the system for the very first time, an orchestrated event flow occurs:
-1. **Trigger:** The Extension scrapes the handle and sends a `GET /hunter/:handle` request to the backend.
-2. **Queueing:** The backend recognizes the hunter doesn't exist, queues a `REGISTER` job via BullMQ, and immediately replies to the extension with a `202 ACCEPTED` and a `jobId`.
-3. **SSE Connection:** The extension instantly connects to an SSE (Server-Sent Events) stream listening to that `jobId`.
-4. **Boot Sequence:** As the backend background worker fetches data from Codeforces and processes it, it pushes events (`SYNCHRONIZING`, `COLLECTING_BATTLE_RECORDS`, `COMPUTING_MANA`) through the SSE stream.
-5. **Awakening:** The Extension translates these incoming network events into the beautiful, hacking-style terminal animation on your screen. When the backend emits the final `READY` event with the computed profile payload, the animation flashes "SYSTEM AWAKENED", caches the profile locally, and seamlessly transitions into the RPG HUD.
+Before the first rating event, use 800. First unrated solve = 25 XP; duplicate AC
+and non-AC = 0 XP (no penalties). Example: rating 1200, solve 800 → 50 XP;
+solve 1200 → 100 XP; solve 1600 → 200 XP.
 
----
+Verified XP contributes a bounded bonus
+`10 × totalXP / (10000 + totalXP)` to both level and Mana scores. XP is not shown
+as a permanent profile stat. Level uses five equal 20% pillars: rating,
+sustained diversity, contest experience, activity and combat proficiency.
+Mana uses 35/15/15/10/25% for those same pillars. Both use sustained diversity:
+sum up to ten first solves per 100-point difficulty bucket from 800–3300,
+normalized over 260 coverage slots. The descriptive entropy-based diversity
+score is separate; one new bucket must not cause a sudden level/Mana jump.
+Whole levels are floored, with a compatible previous-level decay hold; Mana is
+rounded to a default 0–5000 scale. Peak Mana substitutes max CF rating for
+current rating. Engine 1.2.1 preserves the compatible 1.2.0 checkpoint and
+level calculation while recalibrating Mana, avoiding a full rebuild on that upgrade.
 
-### Summary
-By separating the beautiful, animated, Shadow DOM-isolated frontend from the heavy, queue-driven, mathematical backend, the CF Hunter System provides a seamless, immersive RPG experience without ever slowing down your competitive programming workflow!
+Combat proficiency aggregates difficulty weights (800 = 1, 1600 = 25,
+2300 = 115; extrapolated thereafter) for distinct rated solves. Canonical backend
+skill counts map implementation/dp/graphs/math/greedy/binary search to
+Strength/Intelligence/Perception/Magic/Agility/Strategy respectively; the
+frontend maps additional related tags for problem guidance.
+
+## 3. Extension architecture
+
+Source folder: `extension/` (Manifest V3, plain ES modules, no bundling).
+The backend is Node.js/Express with BullMQ/Redis, MongoDB Atlas, and SSE.
+
+| Module | Responsibility |
+|---|---|
+| `src/content/contentScript.js`, `main.js`, `pageDetector.js` | Initialize the appropriate Codeforces HUD and listen for runtime commands. |
+| `src/content/scrapers/` | Read signed-in handle, rating/tags, and relevant DOM information without requesting credentials. |
+| `src/content/submissionTracker.js` | Prepare reward previews, capture submission intent, observe judging, reconcile receipts, and refresh profile. |
+| `src/background/service_worker.js` | REST message routing, session-based notification claims, context menus, workspace shortcut and browser popup. |
+| `src/api/hunterApiClient.js` | Wrap profile, status, refresh, comparison, health, reward preview and submission verify APIs. |
+| `src/content/sse/registrationStream.js` | Content-script-owned SSE stage updates and registration progress. |
+| `src/runtime/`, `src/shared/` | Pure threat, gate, comparison, reward calculations, game labels and environment settings. |
+| `src/storage/profileCache.js` | Mode-scoped cached profiles in Chrome local storage (15-minute TTL; stale values may render with refresh indication). |
+| `src/storage/rewardPreview.js`, `hudState.js` | Bounded problem estimates and main HUD state in tab-local sessionStorage. |
+| `src/content/components/`, `src/content/hud/` | Shared shell/typography; window layout, independent animations, visibility, and notifications. |
+| `src/popup/`, `options/` | Extension action popup and backend selection/dev previews. |
+
+The signed-in handle extracted from the page selects public data; it is not
+cryptographic authentication or proof of account ownership.
+
+### Runtime analysis
+
+- Monster Threat: compare **problem rating to Codeforces rating**, not Mana.
+  The six finite/overflow thresholds from `shared/constants.js` are -400, -150,
+  +150, +350, +600 and above (+infinity): Safe Zone, Low Threat, Equal Threat,
+  Dangerous, Very Dangerous, Catastrophic. Unrated/unknown data use the
+  unclassified path. Monster examples: Goblin (800), Dragon (1600), Arch Demon
+  (1800), Monarch Rank (2000+). Display up to three unique mapped required skills
+  plus a separate Skills Required information window.
+- Gate Analysis: Div. 4 → D, Div. 3 → C, Div. 2 → B, Div. 1+2 → A, Div. 1 and
+  world-class/ICPC-style → S; educational/training, gym/simulation, global and
+  special rounds use their own classification. Constants and runtime code
+  govern the full mapping.
+- Relative Hunter Comparison uses percentage difference in Mana Power, not
+  a raw rating/Mana subtraction. Skill archetypes and recommendations are
+  client-side display labels, not additional progression.
+
+## 4. SYSTEM experience
+
+The shared `SystemFrame`, `SystemGlass`, and `SystemHeader` create independent
+holographic projections rather than modal overlays. Main HUD width: 600px on
+desktop, responsive to viewport. Information, reward and milestone panels occupy
+vacant positions in a square-ring arrangement around the HUD, with vertical or
+minimum-overlap fallback on smaller viewports. Each is draggable and separately
+closable. No global overlay or inactive-window blur blocks another projection.
+
+Opening: 8px equal-sided energy diamond → thin luminous horizontal rift → rails
+and surface expand → information resolves via restrained fade (720ms). Closing:
+content fades and rails collapse to a line and point (460ms). No grid build,
+large bloom, opening glitch, particle burst or sound effects. Reduced-motion
+preferences bypass the projection and idle glitch animation. Window titles are
+centred between balanced side tracks.
+
+- `×` closes only its own projection.
+- `[i]` summons a separate information window. ACKNOWLEDGE is a prominent
+  full-width, chamfered footer control outside the scroll region, using the
+  HUD action font. The skill guide uses compact responsive cards and a themed
+  scrollbar only if needed.
+- Option+S on macOS / Alt+S on Windows or Linux hides/restores all open projections
+  with their individual animations, positions and stacking preserved in the
+  current document. Closed/acknowledged windows are not restored.
+- The main-header diamond opens the **real extension toolbar popup** and
+  falls back to a standalone window containing the same manifest popup.
+- Structural purple remains saturated (`#9D00FF`); text/icons use legible
+  lavender (`#D7A8FF`) in affected areas. Mana number, monster class, Skills
+  Required and header actions improve contrast while the bar, glass, frame,
+  semantic colours and dimensions remain intact.
+- All notification projections (including WA/TLE and XP) stay until manually
+  acknowledged/closed or the page is unloaded; no expiry timer. Milestone
+  comparisons require the same handle and engine version, and show a whole
+  level increase or higher rank tier, not migration/calibration.
+
+For precise presentation rules see [SYSTEM projections](extension/docs/projection-windows.md),
+[palette and component design](extension/docs/design_system.md) and the
+[UI logic guide](docs/design_system.md).
+
+## 5. Submission feedback and optimistic verification
+
+1. On a problem page, read its challenge rating and the cached Hunter rating
+   (fallback to public Codeforces user info if unavailable). Prepare the same
+   XP formula locally. Store by lowercase handle/contest/index in
+   `cfHunter.rewardPreviews.v1` (128 entries, 24-hour age, tab session).
+   Detect evidence of an existing AC; issue a read-only **reward-preview**
+   request in parallel, cached for five minutes. Prior solve membership is a
+   hint, not an award or reservation; a checkpoint could be stale.
+2. Capture the submit form intent (handle, problem identity, time, previous
+   submission boundary and the pre-submission solve hint) in sessionStorage.
+   Freeze prior evidence so a late preflight does not count the current AC as
+   a prior solve. Bind a specific matching owned submission by ID and watch
+   its DOM row, including verdict text, attributes and class changes. Also
+   watch pending owned status rows for submissions initiated elsewhere.
+   Codeforces recent-submission API polling runs independently as fallback;
+   pending verdicts are silent and old final rows are not replayed.
+3. On the final verdict, claim notification by mode/handle/ID/phase in
+   `chrome.storage.session` via a service-worker lock to avoid cross-tab
+   duplicates. On AC show the prepared XP immediately with a small Estimated
+   label, or +0 XP for known previously solved. If reliable metadata is
+   unknown, immediately show the verdict without fabricating a number, then
+   fill it in when metadata arrives. The browser does not wait for the
+   network's first-solve check. Non-AC shows themed feedback and no XP.
+4. Send `POST /hunter/:handle/submissions/:id` with only the identifier;
+   the backend collects and verifies from Codeforces. A busy/cold server may
+   return 202 and the client retries with backoff. A stale preflight or stale
+   cached rating can produce an estimate mismatch, but never real XP inflation.
+5. On the verified receipt, update the same projection (confirmed amount or
+   prior solve +0). If it was acknowledged already in this document and a
+   numeric estimate differs, show a separate XP CORRECTION. Matching receipts
+   do not reopen acknowledged windows. A pending sync is retained/retried on
+   navigation; a receipt outside retained history is explicitly reported.
+   Read a fresh authoritative profile and update the local cache; the local
+   estimate never changes real XP, level or Mana.
+
+All notification deduplication and preview data are browser-session scoped;
+in-page projections do not persist across a full page unload. Network failures,
+stale data, other tabs and rejudges are reasons for provisional feedback, not
+permission to award XP client-side. The backend does not process Codeforces
+credentials, source code, or private submission data.
+
+## 6. Environment, API and validation
+
+| Backend mode | URL |
+|---|---|
+| Local | `http://localhost:3000` |
+| Development / staging | `https://cf-hunter-progression-dev.onrender.com` |
+| Production | `https://cf-hunter-system.onrender.com` |
+
+Use extension Options to explicitly select Development for testing; cached
+profiles are scoped to the backend mode. Never point a test run at production
+by accident. Fresh installations default to Production; explicitly saved backend modes are
+retained, including the legacy local-backend preference. Select Development
+explicitly when testing the development engine. Development preview controls
+are enabled only in non-production modes.
+
+API surface: health check, profile, status, refresh, events and compare, plus
+`GET /hunter/:handle/reward-preview/:contestId/:index` and
+`POST /hunter/:handle/submissions/:id`. See the chosen engine's `/docs`.
+
+Run `npm ci && npm test -- --runInBand` from `extension/`, then load the
+unpacked directory via `chrome://extensions`. Choose Development (Render),
+reload extension and Codeforces tabs. Tests exercise local previews, live
+judging mutation, receipt corrections, acknowledgement, workspace toggling,
+projection layout/animation, contrast, native popup fallback and backend
+cache isolation. The dev Options UI includes actual component preview windows
+which neither persist a reward nor contact the engine. Manual production-release
+smoke tests should cover registration, cold backend, first AC, repeat AC, WA/TLE,
+multiple windows, shortcut restoration, information and diamond button.
