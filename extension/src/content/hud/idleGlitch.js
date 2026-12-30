@@ -10,7 +10,7 @@ let isGlitching = false;
 let hudContentElement = null;
 
 function triggerGlitch() {
-    if (!hudContentElement || isGlitching) return;
+    if (!hudContentElement || isGlitching || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     
     isGlitching = true;
     hudContentElement.classList.add('glitch-active');

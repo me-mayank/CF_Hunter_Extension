@@ -1,7 +1,8 @@
-import { animateWindow, bringForward, enableDragging } from './floatingWindow.js';
+import { animateWindow, bringForward, enableDragging, registerWindow } from './floatingWindow.js';
 import { playCue } from './audio.js';
 import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
+import { ensureSystemFont } from '../components/sharedStyles.js';
 
 export function initHUD(pageType) {
     if (document.getElementById('hunter-system-hud-root')) {
@@ -16,14 +17,8 @@ export function initHUD(pageType) {
     
     // Inject global styles inside shadow root if needed, but components handle their own styles
     const styleTag = document.createElement('style');
-    const fontUrl = chrome.runtime.getURL('assets/fonts/ShareTechMono.ttf');
+    ensureSystemFont();
     styleTag.textContent = `
-        @font-face {
-            font-family: 'Share Tech Mono';
-            src: url('${fontUrl}') format('truetype');
-            font-weight: normal;
-            font-style: normal;
-        }
         .system-online-badge {
             position: relative;
             background: rgba(0, 153, 255, 0.1);
@@ -156,6 +151,8 @@ export function initHUD(pageType) {
     const frameComponent = new SystemFrame();
     const container = frameComponent.element;
     container.style.position = 'fixed';
+    container.style.width = 'min(380px, calc(100vw - 24px))';
+    container.classList.add('hunter-system-main-window');
     
     // Create drag handle overlay on the shadow root directly so it sits on top of everything
     const dragHandle = document.createElement('div');
@@ -163,7 +160,7 @@ export function initHUD(pageType) {
     dragHandle.style.position = 'absolute';
     dragHandle.style.top = '0';
     dragHandle.style.left = '0';
-    dragHandle.style.right = '90px';
+    dragHandle.style.right = '150px';
     dragHandle.style.height = '40px';
     dragHandle.style.cursor = 'grab';
     dragHandle.style.zIndex = '999';
@@ -208,10 +205,10 @@ export function initHUD(pageType) {
         container.style.right = 'auto';
     } else {
         // Default positioning centered
-        const defaultWidth = 380;
+        const defaultWidth = Math.min(380, innerWidth - 24);
         const defaultHeight = 600;
-        container.style.top = Math.max(0, (window.innerHeight - defaultHeight) / 2) + 'px';
-        container.style.left = Math.max(0, (window.innerWidth - defaultWidth) / 2) + 'px';
+        container.style.top = Math.max(12, (window.innerHeight - defaultHeight) / 2) + 'px';
+        container.style.left = Math.max(12, (window.innerWidth - defaultWidth) / 2) + 'px';
         container.style.bottom = 'auto';
         container.style.right = 'auto';
     }
@@ -222,6 +219,12 @@ export function initHUD(pageType) {
     }
 
     shadow.appendChild(container);
+    registerWindow(container, { main: true, positioned: true });
+    if (!savedState.collapsed) {
+        playCue('opening');
+        animateWindow(container, true);
+    }
+
 
     // Make draggable via the overlay handle
     bringForward(container);
@@ -238,7 +241,7 @@ export function initHUD(pageType) {
 }
 
 function triggerTempGlitch(contentElement) {
-    if (!contentElement) return;
+    if (!contentElement || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     contentElement.classList.add('glitch-active');
     setTimeout(() => {
         contentElement.classList.remove('glitch-active');

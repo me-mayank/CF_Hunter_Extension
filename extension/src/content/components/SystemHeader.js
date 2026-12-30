@@ -1,16 +1,18 @@
 import { systemTokens } from './sharedStyles.js';
+import { bindSoundToggle } from '../hud/audio.js';
 
 export class SystemHeader {
-    constructor(title = 'SYSTEM') {
+    constructor(title = 'SYSTEM', { onClose, onInfo } = {}) {
         this.element = document.createElement('div');
         this.element.style.width = '100%';
         this.shadowRoot = this.element.attachShadow({ mode: 'open' });
         this.title = title;
+        this.onClose = onClose;
+        this.onInfo = onInfo;
         this.render();
     }
 
     render() {
-        const title = this.title;
 
         this.shadowRoot.innerHTML = `
             <style>
@@ -29,7 +31,9 @@ export class SystemHeader {
                 .title-container {
                     display: flex;
                     align-items: center;
-                    gap: 8px;
+                    gap: 5px;
+                    flex: 1;
+                    min-width: 0;
                 }
 
                 .system-icon {
@@ -43,7 +47,8 @@ export class SystemHeader {
                 .title {
                     font-family: var(--sys-font-primary);
                     font-weight: 700;
-                    font-size: 1.2rem;
+                    font-size: 1rem;
+                    overflow-wrap: anywhere;
                     color: var(--sys-text);
                     text-transform: uppercase;
                     letter-spacing: 2px;
@@ -52,11 +57,12 @@ export class SystemHeader {
 
                 .controls {
                     display: flex;
-                    gap: 6px;
+                    gap: 4px;
+                    align-items: center;
                 }
 
                 .control-node {
-                    width: 16px;
+                    width: 8px;
                     height: 4px;
                     background: var(--sys-frame-secondary);
                     transform: skew(-45deg);
@@ -68,9 +74,6 @@ export class SystemHeader {
                 }
 
                 .minimize-btn {
-                    position: absolute;
-                    right: 0;
-                    top: -12px;
                     color: var(--sys-frame-secondary);
                     background: none;
                     border: none;
@@ -78,7 +81,7 @@ export class SystemHeader {
                     font-size: 24px;
                     cursor: pointer;
                     line-height: 1;
-                    padding: 4px 8px;
+                    padding: 0 3px;
                     transition: color 0.2s, text-shadow 0.2s;
                     z-index: 1000;
                 }
@@ -89,14 +92,11 @@ export class SystemHeader {
                 }
 
                 .support-btn {
-                    position: absolute;
-                    right: 32px;
-                    top: -10px;
                     color: var(--sys-frame-secondary);
                     background: none;
                     border: none;
                     cursor: pointer;
-                    padding: 4px;
+                    padding: 0 3px;
                     transition: all 0.3s ease;
                     z-index: 1000;
                     display: flex;
@@ -104,6 +104,17 @@ export class SystemHeader {
                     justify-content: center;
                 }
 
+                .actions { display:flex; align-items:center; gap:4px; flex-shrink:0; }
+                .sound-btn {
+                    background:transparent; border:1px solid var(--sys-frame-secondary);
+                    font:10px var(--sys-font-secondary); color:var(--sys-text-label);
+                    padding:4px; cursor:pointer; white-space:nowrap;
+                }
+                .info-btn { border:0; background:transparent; color:var(--sys-glow);
+                    font:14px var(--sys-font-secondary); cursor:pointer; padding:2px; }
+                .info-btn:hover { text-shadow:0 0 10px var(--sys-glow); }
+                .sound-btn:hover, .sound-btn[aria-pressed="true"] { color:var(--sys-glow); border-color:var(--sys-glow); }
+                @media(max-width:650px) { .controls { display:none; } .title { letter-spacing:1px; } }
                 .support-btn svg {
                     width: 20px;
                     height: 20px;
@@ -123,13 +134,15 @@ export class SystemHeader {
 
             <div class="title-container">
                 <div class="system-icon"></div>
-                <div class="title">${title}</div>
+                <div class="title"></div>
             </div>
             <div class="controls">
                 <div class="control-node active"></div>
                 <div class="control-node"></div>
                 <div class="control-node"></div>
             </div>
+            <div class="actions"><button class="info-btn" id="btn-info" type="button" aria-label="Open information window" title="Information">[i]</button>
+            <button class="sound-btn" id="btn-sound" type="button">SOUND OFF</button>
             <button class="support-btn" title="Donate Mana (Support System Architect)" id="btn-support">
                 <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M12 2L4 10l8 12 8-12-8-8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -137,12 +150,28 @@ export class SystemHeader {
                     <path d="M12 2v20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
             </button>
-            <button class="minimize-btn" title="Minimize" id="btn-minimize">-</button>
+            <button class="minimize-btn" title="Close window" aria-label="Close window" id="btn-minimize">×</button></div>
         `;
 
-        this.shadowRoot.getElementById('btn-minimize').onclick = () => {
-            document.dispatchEvent(new CustomEvent('hunter-system-minimize'));
-        };
+        this.shadowRoot.querySelector('.title').textContent = this.title;
+        bindSoundToggle(this.shadowRoot.getElementById('btn-sound'));
+        const info = this.shadowRoot.getElementById('btn-info');
+        if (this.onInfo) info.onclick = this.onInfo;
+        else info.hidden = true;
+        const minimize = this.shadowRoot.getElementById('btn-minimize');
+        if (this.onClose) {
+            minimize.textContent = '×';
+            minimize.title = 'Close';
+            minimize.setAttribute('aria-label', 'Close window');
+            this.shadowRoot.getElementById('btn-support').hidden = true;
+            this.shadowRoot.getElementById('btn-support').style.display = 'none';
+
+            // Only the independent window closes; never minimize the main HUD.
+            minimize.onclick = this.onClose;
+        } else {
+            minimize.onclick = () => document.dispatchEvent(new CustomEvent('hunter-system-minimize'));
+        }
+        this.grip = this.shadowRoot.querySelector('.title-container');
 
         this.shadowRoot.getElementById('btn-support').onclick = () => {
             chrome.runtime.sendMessage({ type: 'OPEN_POPUP' });

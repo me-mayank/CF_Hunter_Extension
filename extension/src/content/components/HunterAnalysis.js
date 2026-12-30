@@ -327,7 +327,7 @@ export class HunterAnalysis {
                 e.stopPropagation();
                 const type = btn.getAttribute('data-info');
                 if (type === 'level') {
-                    showSystemInfo("HUNTER LEVEL", "Your Hunter Level is a comprehensive measure of your overall experience and endurance. It is an evenly balanced aggregate of:<br><br>◆ <b>20% Rating</b><br>◆ <b>20% Combat Proficiency</b> (Total Solves)<br>◆ <b>20% Contest Experience</b><br>◆ <b>20% Problem Diversity</b><br>◆ <b>20% Active Days</b><br><br>Verified first solves add a progression bonus.");
+                    showSystemInfo("HUNTER LEVEL", "Your Hunter Level is a comprehensive measure of your overall experience and endurance. It is an evenly balanced aggregate of:<br><br>◆ <b>20% Rating</b><br>◆ <b>20% Combat Proficiency</b> (Total Solves)<br>◆ <b>20% Contest Experience</b><br>◆ <b>20% Problem Diversity</b> (up to 10 unique solves per difficulty bucket)<br>◆ <b>20% Active Days</b><br><br>Verified first solves add a gradual progression bonus. Whole levels are earned only by crossing the next threshold.");
                 } else if (type === 'mana') {
                     showSystemInfo("MANA POWER", "Mana Power is your raw combat potential. Rather than just Codeforces Rating, it is a weighted aggregate of your overall capabilities:<br><br>◆ <b>35% Rating</b><br>◆ <b>25% Combat Proficiency</b> (Total Solves)<br>◆ <b>15% Contest Experience</b><br>◆ <b>15% Problem Diversity</b><br>◆ <b>10% Active Days</b><br><br>Verified first solves add a progression bonus. Peak Mana uses your peak Codeforces rating.");
                 } else if (type === 'rank') {

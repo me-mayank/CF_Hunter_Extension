@@ -1,5 +1,3 @@
-import { playCue } from './audio.js';
-
 let hasBooted = false;
 
 export function runBootSequence(container, contentEl, onComplete) {
@@ -9,8 +7,6 @@ export function runBootSequence(container, contentEl, onComplete) {
     }
     hasBooted = true;
 
-    // We no longer do the text terminal boot.
-    // The Solo Leveling SYSTEM constructs the frame, fades the glass, and staggers the UI elements via CSS.
-    playCue('opening');
+    // The shared frame handles the opening sequence and sound independently.
     onComplete();
 }

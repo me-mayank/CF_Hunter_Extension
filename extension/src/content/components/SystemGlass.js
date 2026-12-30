@@ -15,13 +15,11 @@ export class SystemGlass {
                     display: flex;
                     flex-direction: column;
                     background: var(--sys-glass-bg);
-                    backdrop-filter: var(--sys-blur);
-                    -webkit-backdrop-filter: var(--sys-blur);
+                    /* The shared glass must not blur other projections behind it. */
                     z-index: 1;
                     border: var(--sys-border-inner) solid var(--sys-glass-border);
                     box-shadow: inset 0 0 60px rgba(0, 0, 0, 0.5);
-                    opacity: 0;
-                    animation: glass-appear 0.5s ease-out 0.4s forwards;
+
                     overflow: hidden;
                     min-height: 0;
                 }
@@ -113,6 +111,13 @@ export class SystemGlass {
                     100% { opacity: 1; }
                 }
 
+                @media (prefers-reduced-motion: reduce) {
+                    :host { animation: none; opacity: 1; }
+                    .glitch-scanline::after, .glitch-rgb, .glitch-flicker {
+                        animation: none;
+                    }
+                }
+
                 .glitch-distortion {
                     filter: hue-rotate(140deg) contrast(175%) blur(1.5px);
                 }
@@ -132,6 +137,11 @@ export class SystemGlass {
         const effects = ['glitch-scanline', 'glitch-rgb', 'glitch-flicker', 'glitch-distortion'];
         
         const triggerGlitch = () => {
+            if (!this.element.isConnected) return;
+            if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                setTimeout(triggerGlitch, 10000);
+                return;
+            }
             const effect = effects[Math.floor(Math.random() * effects.length)];
             container.classList.add(effect);
             

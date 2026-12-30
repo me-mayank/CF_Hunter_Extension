@@ -60,7 +60,11 @@ test.each([
     await new Promise(resolve => setImmediate(resolve));
     expect(sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 12 });
     expect(showSystemWindow.mock.calls.at(-1)[1]).toBe(message);
-    if (verdict === 'OK') expect(showSystemWindow.mock.calls[0][1]).toContain('Estimated +200 XP');
+    if (verdict === 'OK') {
+        expect(showSystemWindow.mock.calls[0][1]).toContain('Estimated +200 XP');
+        expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', xp: 200 });
+        expect(showSystemWindow.mock.calls.at(-1)[2]).toMatchObject({ key: 'submission-12', xp });
+    }
     expect(setCachedProfile).toHaveBeenCalledWith('Mayank', fresh);
     expect(data.size).toBe(0);
 });

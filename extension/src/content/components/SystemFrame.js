@@ -21,18 +21,7 @@ export class SystemFrame {
                     font-family: var(--sys-font-primary);
                     color: var(--sys-text);
                     z-index: 9999;
-                    animation: frame-materialize 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-                }
 
-                @keyframes frame-materialize {
-                    from {
-                        transform: scale(0.95);
-                        opacity: 0;
-                    }
-                    to {
-                        transform: scale(1);
-                        opacity: 1;
-                    }
                 }
 
                 @keyframes travel-glow {
@@ -46,6 +35,7 @@ export class SystemFrame {
                     display: flex;
                     flex-direction: column;
                     min-height: 0;
+                    max-height: calc(100dvh - 24px);
                 }
                 #glass-container {
                     display: flex;
@@ -120,42 +110,82 @@ export class SystemFrame {
                     animation-direction: alternate;
                 }
 
-                .content-slot {
+                /* Shared projection construction layers. */
+                .energy-point, .projection-rift, .projection-grid {
+                    position: absolute;
+                    pointer-events: none;
                     opacity: 0;
-                    animation: content-glitch-appear 0.6s cubic-bezier(0.25, 0.46, 0.45, 0.94) 0.8s forwards;
+                    z-index: 20;
                 }
-
-                @keyframes content-glitch-appear {
-                    0% {
-                        opacity: 0;
-                        transform: scale(0.98) translateY(10px);
-                        filter: drop-shadow(4px 0 rgba(255,0,0,0.8)) drop-shadow(-4px 0 rgba(0,255,255,0.8));
-                    }
-                    20% {
-                        opacity: 0.8;
-                        transform: scale(1.02) translate(-2px, 2px) skewX(2deg);
-                        filter: drop-shadow(-4px 0 rgba(255,0,0,0.8)) drop-shadow(4px 0 rgba(0,255,255,0.8));
-                    }
-                    40% {
-                        opacity: 0.5;
-                        transform: scale(0.99) translate(2px, -2px) skewX(-2deg);
-                        filter: drop-shadow(2px 0 rgba(255,0,0,0.8)) drop-shadow(-2px 0 rgba(0,255,255,0.8));
-                    }
-                    60% {
-                        opacity: 1;
-                        transform: scale(1.01) translate(-1px, 1px) skewX(1deg);
-                        filter: drop-shadow(-2px 0 rgba(255,0,0,0.8)) drop-shadow(2px 0 rgba(0,255,255,0.8));
-                    }
-                    80% {
-                        opacity: 0.8;
-                        transform: scale(1) translate(1px, -1px) skewX(-1deg);
-                        filter: drop-shadow(1px 0 rgba(255,0,0,0.8)) drop-shadow(-1px 0 rgba(0,255,255,0.8));
-                    }
-                    100% {
-                        opacity: 1;
-                        transform: scale(1) translate(0) skewX(0);
-                        filter: none;
-                    }
+                .energy-point {
+                    width: 10px; height: 10px; top: calc(50% - 5px); left: calc(50% - 5px);
+                    background: #fff; border-radius: 50%;
+                    box-shadow: 0 0 12px 5px #C466FF, 0 0 32px 9px #1EDBFF;
+                }
+                .projection-rift {
+                    height: 2px; top: calc(50% - 1px); left: 0; width: 100%;
+                    background: #e5c7ff; box-shadow: 0 0 12px 3px #C466FF;
+                }
+                .projection-grid {
+                    inset: 0;
+                    background-image:
+                        linear-gradient(rgba(196,102,255,.38) 1px, transparent 1px),
+                        linear-gradient(90deg, rgba(196,102,255,.38) 1px, transparent 1px);
+                    background-size: 20px 20px;
+                    background-position: center;
+                }
+                :host(.projection-opening) .energy-point { animation: energy-ignite 1.45s linear both; }
+                :host(.projection-opening) .projection-rift { animation: rift-open 1.45s linear both; }
+                :host(.projection-opening) .projection-grid { animation: grid-build 1.45s linear both; }
+                :host(.projection-opening) .content-slot { animation: content-resolve 1.45s linear both; }
+                :host(.projection-opening) .top-construct { animation: rail-top 1.45s linear both; }
+                :host(.projection-opening) .bottom-construct { animation: rail-bottom 1.45s linear both; }
+                :host(.projection-closing) .projection-rift { animation: rift-close 1.1s linear both; }
+                :host(.projection-closing) .content-slot { animation: content-collapse 1.1s linear both; }
+                @keyframes energy-ignite {
+                    0% { opacity: 0; transform: scale(.2); }
+                    12% { opacity: 1; transform: scale(1); }
+                    23% { opacity: 0; transform: scale(.55); }
+                    100% { opacity: 0; }
+                }
+                @keyframes rift-open {
+                    0%, 10% { opacity: 0; transform: scaleX(.02); }
+                    15% { opacity: 1; transform: scaleX(.04); }
+                    32% { opacity: 1; transform: scaleX(1); }
+                    58%, 100% { opacity: 0; }
+                }
+                @keyframes rail-top {
+                    0%, 32% { top: calc(50% - 12px); }
+                    58%, 100% { top: -6px; }
+                }
+                @keyframes rail-bottom {
+                    0%, 32% { bottom: calc(50% - 12px); }
+                    58%, 100% { bottom: -6px; }
+                }
+                @keyframes grid-build {
+                    0%, 36% { opacity: 0; transform: scaleY(.03); }
+                    58% { opacity: .72; transform: scaleY(1); }
+                    75% { opacity: .3; }
+                    100% { opacity: 0; }
+                }
+                @keyframes content-resolve {
+                    0%, 64% { opacity: 0; }
+                    72% { opacity: .65; transform: translate(-2px, 1px); filter: drop-shadow(3px 0 #ff6666) drop-shadow(-3px 0 #1EDBFF); }
+                    81% { opacity: .9; transform: translate(2px,-1px); filter: drop-shadow(-3px 0 #ff6666) drop-shadow(3px 0 #1EDBFF); }
+                    89% { opacity: .75; transform: translate(-1px,0); }
+                    100% { opacity: 1; transform: none; filter: none; }
+                }
+                @keyframes rift-close {
+                    0%, 25% { opacity: 0; }
+                    54%, 84% { opacity: 1; transform: scaleX(1); }
+                    100% { opacity: 0; transform: scaleX(.02); }
+                }
+                @keyframes content-collapse {
+                    0% { opacity: 1; }
+                    45%, 100% { opacity: 0; }
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .travel-line { animation: none; }
                 }
             </style>
 
@@ -231,6 +261,9 @@ export class SystemFrame {
                 </div>
 
                 <div id="glass-container"></div>
+                <div class="projection-grid"></div>
+                <div class="projection-rift"></div>
+                <div class="energy-point"></div>
             </div>
         `;
         

@@ -77,13 +77,18 @@ async function track(intent, displayHandle) {
     const verdict = intent.verdict || await awaitVerdict(intent);
     if (!verdict) return;
     const profile = await getCachedProfile(displayHandle);
+    const key = 'submission-' + intent.id;
     if (!intent.verdict) {
         const theme = CF_VERDICT_MAPPING[verdict] || CF_VERDICT_MAPPING.UNKNOWN;
         let message = 'No XP earned.';
+        const options = { key, color: theme.color };
         if (verdict === 'OK') {
-            message = Number.isFinite(profile?.currentRating) && intent.rating ? 'Estimated +' + rewardXP(intent.rating, profile.currentRating) + ' XP · verifying first solve' : 'Verifying first-solve XP…';
+            const estimate = Number.isFinite(profile?.currentRating) && intent.rating
+                ? rewardXP(intent.rating, profile.currentRating) : null;
+            message = estimate !== null ? 'Estimated +' + estimate + ' XP · verifying first solve' : 'Verifying first-solve XP…';
+            if (estimate !== null) Object.assign(options, { xp: estimate, detail: 'Estimated · verifying first solve' });
         }
-        if (await claim(intent, 'verdict')) showSystemWindow(theme.text, message);
+        if (await claim(intent, 'verdict')) showSystemWindow(theme.text, message, options);
         intent.verdict = verdict;
         sessionStorage.setItem(storageKey, JSON.stringify(intent));
     }
@@ -95,9 +100,12 @@ async function track(intent, displayHandle) {
             if (receipt.status === 'VERIFIED' && receipt.id === intent.id) {
                 const announce = await claim(intent, 'verified');
                 if (announce && receipt.verdict === 'OK') {
-                    showSystemWindow('REWARD CONFIRMED', receipt.xp ? '+' + Number(receipt.xp) + ' XP' : 'Previously defeated · +0 XP');
+                    showSystemWindow(CF_VERDICT_MAPPING.OK.text,
+                        receipt.xp ? '+' + Number(receipt.xp) + ' XP' : 'Previously defeated · +0 XP',
+                        { key, xp: Number(receipt.xp), color: CF_VERDICT_MAPPING.OK.color,
+                            detail: receipt.xp ? 'Reward confirmed · first solve' : 'Previously defeated', cue: receipt.xp ? 'xp' : undefined });
                 } else if (announce && intent.verdict === 'OK') {
-                    showSystemWindow('VERDICT UPDATED', 'No XP earned.');
+                    showSystemWindow('VERDICT UPDATED', 'No XP earned.', { key, color: 'var(--sys-color-danger)' });
                 }
                 const fresh = await chrome.runtime.sendMessage({ type: 'GET_HUNTER', handle: intent.handle });
                 if (fresh?.ok) {
@@ -105,18 +113,18 @@ async function track(intent, displayHandle) {
                     await setCachedProfile(displayHandle, fresh.data);
                 }
             } else {
-                showSystemWindow('REWARD STATUS', 'Submission outside recent verification history.');
+                showSystemWindow('REWARD STATUS', 'Submission outside recent verification history.', { key });
             }
             sessionStorage.removeItem(storageKey);
             return;
         }
         if (response?.reason === 'NOT_FOUND') {
-            showSystemWindow('HUNTER SYNC', 'Open your Hunter profile to register or check your backend connection.');
+            showSystemWindow('HUNTER SYNC', 'Open your Hunter profile to register or check your backend connection.', { key });
             sessionStorage.removeItem(storageKey);
             return;
         }
     }
-    showSystemWindow('SYNC PENDING', 'Verification will retry on your next Codeforces page.');
+    showSystemWindow('SYNC PENDING', 'Verification will retry on your next Codeforces page.', { key });
 }
 
 export function startSubmissionTracker() {

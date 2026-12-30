@@ -1,138 +1,256 @@
 import { translateRank, formatNumber } from '../../shared/terminology.js';
-import { animateWindow, bringForward, enableDragging } from './floatingWindow.js';
+import { animateWindow, bringForward, enableDragging, registerWindow, unregisterWindow } from './floatingWindow.js';
 import { playCue } from './audio.js';
+import { SystemFrame } from '../components/SystemFrame.js';
+import { SystemHeader } from '../components/SystemHeader.js';
+import { systemTokens, typography, ensureSystemFont } from '../components/sharedStyles.js';
+import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
+import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
 
-let nextToastId = 0;
-let toastQueue = [];
-let activeToasts = [];
-const MAX_VISIBLE_TOASTS = 3;
+const notices = new Map();
+const infoWindows = new Map();
+let nextNoticeId = 0;
+const DISPLAY_MS = 6500;
 
-export function showSystemWindow(title, message) {
-    const toast = { id: ++nextToastId, title, message };
-    toastQueue.push(toast);
-    processToastQueue();
-}
+function makeWindow({ title, onClosed, info = false }) {
+    // Use the actual HUD shell, not a second approximation of its visual style.
+    ensureSystemFont();
+    const frame = new SystemFrame();
+    const panel = frame.element;
+    panel.className = 'hunter-system-window';
+    panel.style.cssText = 'position:fixed;width:clamp(270px,28vw,380px);max-width:calc(100vw - 24px);max-height:90vh;visibility:hidden;';
 
-function processToastQueue() {
-    if (activeToasts.length >= MAX_VISIBLE_TOASTS || toastQueue.length === 0) return;
-    
-    const toast = toastQueue.shift();
-    renderToast(toast);
-}
+    panel.setAttribute('role', info ? 'dialog' : 'region');
+    panel.setAttribute('aria-label', title);
 
-function renderToast(toast) {
-    const windowEl = document.createElement('div');
-    windowEl.className = 'hunter-system-window system-panel animate-materialize';
-    
-    // Position it based on active toasts (stacking downwards from top right)
-    const offset = 20 + (activeToasts.length * 90);
-    windowEl.style.top = `${offset}px`;
-    windowEl.style.right = '20px';
-    windowEl.style.width = '300px';
-
-    windowEl.style.cssText += 'position:fixed;z-index:2147483646;max-width:calc(100vw - 40px);pointer-events:none;';
-    windowEl.setAttribute('role', 'status');
-    const shadow = windowEl.attachShadow({ mode: 'open' });
+    let timer;
+    let closing = false;
+    let paused = false;
+    let autoDismiss = false;
+    const close = async () => {
+        if (closing) return;
+        closing = true;
+        clearTimeout(timer);
+        onClosed?.();
+        playCue('closing');
+        try { await animateWindow(panel, false); }
+        catch { /* animation may be interrupted by navigation */ }
+        finally { unregisterWindow(panel); panel.remove(); }
+    };
+    const restartTimer = () => {
+        clearTimeout(timer);
+        if (autoDismiss && !paused && !closing) timer = setTimeout(close, DISPLAY_MS);
+    };
+    const setAutoDismiss = enabled => {
+        autoDismiss = enabled;
+        restartTimer();
+    };
+    const body = document.createElement('div');
+    const shadow = body.attachShadow({ mode: 'open' });
     shadow.innerHTML = `
         <style>
-            article { box-sizing:border-box; padding:13px 18px; background:#05121ef5; color:#eaf9ff;
-                border:1px solid #35738a; border-left:3px solid #6ee5ff; box-shadow:0 6px 30px #00111dcc;
-                font:14px/1.4 monospace; animation:summon .22s ease-out; }
-            strong { display:block; font-size:12px; letter-spacing:.12em; margin-bottom:4px; color:#77e5ff; }
-            @keyframes summon { from { opacity:0; transform:translateX(12px); } }
-            @media (prefers-reduced-motion:reduce) { article { animation:none; } }
+            ${systemTokens}
+            ${typography}
+            :host { display:block; min-width:0; }
+            .body { padding:8px 0 4px; font:15px/1.6 var(--sys-font-secondary); color:var(--sys-text); }
+            .notice { text-align:center; padding:6px 0 4px; }
+            .verdict { font:700 17px/1.35 var(--sys-font-primary); letter-spacing:1px;
+                margin:0 0 12px; overflow-wrap:anywhere; text-shadow:0 0 12px var(--sys-glow-subtle); }
+            .reward { font:700 30px/1.2 var(--sys-font-primary); letter-spacing:1px; margin:8px 0; }
+            .detail { font:14px/1.5 var(--sys-font-secondary); color:var(--sys-text-label); overflow-wrap:anywhere; }
+            .info { max-height:50vh; overflow:auto; text-align:left; overflow-wrap:anywhere; }
+            .glitching { animation:notice-glitch .2s steps(3); }
+            @keyframes notice-glitch {
+                25% { transform:translateX(-2px); filter:drop-shadow(2px 0 #ff6666) drop-shadow(-2px 0 #00ffff); }
+                75% { transform:translateX(2px); filter:drop-shadow(-2px 0 #ff6666) drop-shadow(2px 0 #00ffff); }
+            }
+            @media(prefers-reduced-motion:reduce) { .glitching { animation:none; } }
         </style>
-        <article><strong></strong><span></span></article>`;
-    shadow.querySelector('strong').textContent = toast.title;
-    shadow.querySelector('span').textContent = toast.message;
-    document.body.appendChild(windowEl);
-
-    activeToasts.push({ id: toast.id, el: windowEl });
-    playCue(toast.title === 'LEVEL UP' ? 'levelUp' : toast.title === 'REWARD CONFIRMED' ? 'xp' : 'opening');
-
-    // Auto-dismiss
-    setTimeout(() => {
-        dismissToast(toast.id);
-    }, 4000);
-}
-
-function dismissToast(id) {
-    const index = activeToasts.findIndex(t => t.id === id);
-    if (index === -1) return;
-    
-    const { el } = activeToasts[index];
-    el.classList.add('fade-out');
-    
-    activeToasts.splice(index, 1);
-    
-    // Reposition remaining
-    activeToasts.forEach((t, i) => {
-        const offset = 20 + (i * 90);
-        t.el.style.top = `${offset}px`;
+        <div id="header"></div>
+        <div class="body ${info ? 'info' : 'notice'}"></div>`;
+    let explanation = {
+        title: 'SYSTEM REWARD',
+        message: 'Only the first verified accepted solution earns XP. Its amount depends on the difficulty relative to your rating at submission. XP contributes to Hunter Level and Mana Power; it is not a permanent displayed stat.'
+    };
+    const header = new SystemHeader(title, {
+        onClose: close,
+        onInfo: info ? undefined : () => showSystemInfo(explanation.title, explanation.message)
     });
-
-    setTimeout(() => {
-        if (el.parentNode) el.parentNode.removeChild(el);
-        processToastQueue();
-    }, 500);
+    const setExplanation = value => { if (value) explanation = value; };
+    shadow.getElementById('header').appendChild(header.element);
+    const content = shadow.querySelector('.body');
+    if (!info) content.setAttribute('role', 'status');
+    frame.appendChild(body);
+    // All chrome, traveling glow, purple glass, and corners come from SystemFrame.
+    // Let each window be independently draggable and brought forward.
+    document.body.appendChild(panel);
+    bringForward(panel);
+    header.grip.style.cursor = 'grab';
+    const glitch = () => {
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+            content.classList.add('glitching');
+            setTimeout(() => content.classList.remove('glitching'), 220);
+            playCue('glitch');
+        }
+    };
+    enableDragging(panel, header.grip, () => {
+        paused = true;
+        clearTimeout(timer);
+        glitch();
+    }, () => {
+        paused = panel.matches(':hover');
+        restartTimer();
+    });
+    if (!info) {
+        panel.addEventListener('pointerenter', () => { paused = true; clearTimeout(timer); });
+        panel.addEventListener('pointerleave', () => { paused = false; restartTimer(); });
+        panel.addEventListener('focusin', () => { paused = true; clearTimeout(timer); });
+        panel.addEventListener('focusout', () => { paused = panel.matches(':hover'); restartTimer(); });
+    }
+    let opening;
+    function replay() {
+        playCue('opening');
+        opening = animateWindow(panel, true);
+        restartTimer();
+        return opening;
+    }
+    function open() {
+        registerWindow(panel);
+        panel.style.visibility = 'visible';
+        return replay();
+    }
+    const cueAfterOpening = cue => {
+        if (!cue) return;
+        (opening || Promise.resolve()).then(() => { if (!closing) playCue(cue); });
+    };
+    return { panel, content, close, setAutoDismiss, open, cueAfterOpening, setExplanation, replay, glitchAfterOpening: () => (opening || Promise.resolve()).then(() => { if (!closing) glitch(); }) };
 }
 
-export function checkMilestones(oldProfile, newProfile) {
-    if (!oldProfile || !newProfile) return;
+function updateNotice(window, title, message, { color, xp, detail, explanation, persistent = false } = {}) {
+    window.setExplanation(explanation);
+    const content = window.content;
+    content.replaceChildren();
+    const heading = document.createElement('div');
+    heading.className = 'verdict';
+    heading.textContent = title;
+    heading.style.color = color || 'var(--sys-glow)';
+    content.appendChild(heading);
+    if (Number.isFinite(xp)) {
+        const reward = document.createElement('div');
+        reward.className = 'reward';
+        reward.style.color = 'var(--sys-color-level)';
+        reward.textContent = '+' + formatNumber(xp) + ' XP';
+        content.appendChild(reward);
+    }
+    if (message || detail) {
+        const description = document.createElement('div');
+        description.className = 'detail';
+        description.textContent = detail || message;
+        content.appendChild(description);
+    }
+    window.setAutoDismiss(!persistent);
+}
 
-    // Announce verified level gains.
+export function showSystemWindow(title, message, options = {}) {
+    const key = options.key ?? 'notice-' + ++nextNoticeId;
+    let window = notices.get(key);
+    const isNew = !window;
+    if (isNew) {
+        window = makeWindow({
+            title: 'SYSTEM ALERT',
+            onClosed: () => notices.delete(key)
+        });
+        notices.set(key, window);
+    }
+    updateNotice(window, title, message, options);
+    if (isNew) window.open();
+    window.cueAfterOpening(options.cue);
+    return window;
+}
+
+export function getMilestones(oldProfile, newProfile) {
+    // Calibration is not a reward. Never compare different engine versions,
+    // or cached data belonging to a different Hunter.
+    if (!oldProfile?.handle || !newProfile?.handle ||
+        oldProfile.handle?.toLowerCase() !== newProfile.handle?.toLowerCase() ||
+        !oldProfile.metadata?.engineVersion ||
+        oldProfile.metadata.engineVersion !== newProfile.metadata?.engineVersion) return [];
+    const milestones = [];
     const oldLevel = oldProfile.hunterLevel || 0;
     const newLevel = newProfile.hunterLevel || 0;
     if (newLevel > oldLevel) {
-        showSystemWindow("LEVEL UP", `Hunter Level increased to ${newLevel}!`);
+        milestones.push({
+            title: 'LEVEL UP',
+            message: 'Hunter Level ' + oldLevel + ' → ' + newLevel,
+            options: { color: 'var(--sys-color-level)', cue: 'levelUp', explanation: {
+                title: 'HUNTER LEVEL',
+                message: 'Whole levels are earned when accumulated progression crosses the next threshold. Verified first solves contribute gradually alongside rating, combat experience, diversity and active days.'
+            } }
+        });
     }
-
-    // Rule 2: Rank string changed
-    const oldRank = oldProfile.hunterRank?.rank || "";
-    const newRank = newProfile.hunterRank?.rank || "";
-    if (oldRank && newRank && oldRank !== newRank) {
-        const translatedRank = translateRank(newProfile.hunterRank.rating);
-        showSystemWindow("HUNTER PROMOTION", `Rank upgraded to ${translatedRank.label.toUpperCase()}!`);
+    const oldRank = translateRank(oldProfile.hunterRank?.rating);
+    const newRank = translateRank(newProfile.hunterRank?.rating);
+    if (Number.isFinite(oldRank.tier) && newRank.tier > oldRank.tier) {
+        milestones.push({ title: 'HUNTER PROMOTION', message: 'Rank upgraded to ' + newRank.label.toUpperCase() + '!',
+            options: { color: 'var(--sys-color-level)', cue: 'levelUp', explanation: {
+                title: 'HUNTER RANK',
+                message: 'Your Hunter Rank advances when your Codeforces rating crosses a Hunter Rank tier.'
+            } } });
     }
+    return milestones;
 }
 
-const infoWindows = new Map();
+export function checkMilestones(oldProfile, newProfile) {
+    const signedIn = scrapeLoggedInHandle()?.toLowerCase();
+    if (!signedIn || signedIn !== newProfile?.handle?.toLowerCase()) return;
+    for (const { title, message, options } of getMilestones(oldProfile, newProfile)) {
+        showSystemWindow(title, message, options);
+    }
+}
 
 export function showSystemInfo(title, message) {
     const existing = infoWindows.get(title);
     if (existing) {
-        bringForward(existing);
-        return;
+        bringForward(existing.panel);
+        return existing;
     }
-    const panel = document.createElement('section');
-    const offset = (infoWindows.size % 6) * 24;
-    panel.style.cssText = 'position:fixed;width:min(320px,94vw);box-sizing:border-box;';
-    panel.style.left = Math.max(0, Math.min(innerWidth - 320, innerWidth / 2 + offset)) + 'px';
-    panel.style.top = Math.max(0, Math.min(innerHeight - 160, innerHeight / 4 + offset)) + 'px';
-    panel.setAttribute('aria-label', title);
-    const shadow = panel.attachShadow({ mode: 'open' });
-    shadow.innerHTML = `
-        <style>
-            article { background:#05121ef5; color:#eaf9ff; border:1px solid #35738a;
-                box-shadow:0 8px 30px #00111da6; font:13px/1.5 monospace; }
-            header { display:flex; justify-content:space-between; align-items:center; color:#77e5ff;
-                padding:8px 14px; border-bottom:1px solid #17475c; cursor:grab; letter-spacing:.09em; }
-            button { background:transparent; border:0; color:inherit; font:20px monospace; cursor:pointer; }
-            .body { padding:14px; max-height:55vh; overflow:auto; }
-        </style>
-        <article><header><strong></strong><button aria-label="Close">×</button></header><div class="body"></div></article>`;
-    shadow.querySelector('strong').textContent = title;
-    shadow.querySelector('.body').innerHTML = message;
-    document.body.appendChild(panel);
-    infoWindows.set(title, panel);
-    bringForward(panel);
-    enableDragging(panel, shadow.querySelector('header'));
-    animateWindow(panel, true);
-    playCue('opening');
-    shadow.querySelector('button').onclick = async () => {
-        infoWindows.delete(title);
-        playCue('closing');
-        await animateWindow(panel, false);
-        panel.remove();
-    };
+    const window = makeWindow({
+        title,
+        info: true,
+        onClosed: () => infoWindows.delete(title)
+    });
+    // These descriptions are authored by the extension, never API/user HTML.
+    window.content.innerHTML = message;
+    infoWindows.set(title, window);
+    window.open();
+    return window;
+}
+
+// Developer previews exercise the real projection components, without creating
+// a submission, changing a profile, or sending anything to the engine.
+export function registerProjectionPreviews() {
+    chrome.runtime.onMessage.addListener((request, _sender, respond) => {
+        if (request.type !== 'PREVIEW_SYSTEM_WINDOW') return;
+        getBackendMode().then(mode => {
+            if (mode === 'production') { respond({ ok: false }); return; }
+            const xp = () => showSystemWindow(CF_VERDICT_MAPPING.OK.text, 'Preview only',
+                { key: 'preview-xp', persistent: true, xp: 50, detail: 'Preview · first solve', color: CF_VERDICT_MAPPING.OK.color, cue: 'xp' });
+            const level = () => showSystemWindow('LEVEL UP', 'Preview · Hunter Level 12 → 13',
+                { key: 'preview-level', persistent: true, color: 'var(--sys-color-level)', cue: 'levelUp' });
+            switch (request.action) {
+                case 'xp': xp(); break;
+                case 'level': level(); break;
+                case 'all':
+                    xp();
+                    level();
+                    showSystemInfo('PREVIEW · HUNTER LEVEL', 'Independent information projection. Drag it, bring it forward, or close it without affecting other windows.');
+                    break;
+                case 'opening': if (notices.has('preview-xp')) notices.get('preview-xp').replay(); else xp(); break;
+                case 'glitch': (notices.get('preview-xp') || xp()).glitchAfterOpening(); break;
+                default: respond({ ok: false }); return;
+            }
+            respond({ ok: true });
+        }).catch(() => respond({ ok: false }));
+        return true;
+    });
 }

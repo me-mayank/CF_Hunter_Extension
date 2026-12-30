@@ -10,7 +10,7 @@ import { scrapeProblem } from './scrapers/problemScraper.js';
 import { extractContestIdFromUrl, fetchContestInfo } from '../api/contestApiClient.js';
 import { getCachedProfile, setCachedProfile } from '../storage/profileCache.js';
 import { startRegistrationStream } from './sse/registrationStream.js';
-import { checkMilestones } from './hud/systemWindows.js';
+import { checkMilestones, registerProjectionPreviews } from './hud/systemWindows.js';
 import { analyzeMonster } from '../runtime/monsterAnalysis.js';
 import { analyzeGate } from '../runtime/gateAnalysis.js';
 import { evaluateHunterProfile, evaluateMonsterThreat } from '../runtime/systemAssessment.js';
@@ -25,6 +25,7 @@ export async function main() {
     console.log("Hunter System: Main module loaded.");
     const pageType = detectPage(window.location.href);
     
+    registerProjectionPreviews();
     startSubmissionTracker();
     if (![PAGE_TYPES.PROFILE, PAGE_TYPES.PROBLEM, PAGE_TYPES.CONTEST].includes(pageType)) return;
 
