@@ -18,6 +18,11 @@ class Element {
     replaceChildren() { this.children = []; }
     setAttribute() {}
     matches() { return false; }
+    querySelector(selector) {
+        this.queryNodes ||= new Map();
+        if (!this.queryNodes.has(selector)) this.queryNodes.set(selector, new Element());
+        return this.queryNodes.get(selector);
+    }
     addEventListener(type, callback) { this.events[type] = callback; }
     getClientRects() { return [{}]; }
     getBoundingClientRect() {
@@ -53,7 +58,7 @@ jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({
     systemTokens: '', typography: '', ensureSystemFont: jest.fn()
 }));
 
-const { showSystemWindow, showSystemInfo, showSkillsRequiredInfo, showArchitectNote, registerArchitectNote } = await import('../src/content/hud/systemWindows.js');
+const { showSystemWindow, showSystemInfo, showSkillsRequiredInfo, showArchitectNote, registerArchitectNote, showSupportReminder, registerSupportReminder } = await import('../src/content/hud/systemWindows.js');
 const windows = [];
 beforeEach(() => {
     jest.useFakeTimers();
@@ -239,6 +244,8 @@ test('Architect note uses the shared wide frame, exact author, safe external pro
     expect(html).toContain('Welcome, Player.');
     expect(html).toContain('class="architect-support system-action" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer"');
     expect(html).toContain('>Want more features?</a>');
+    expect(html).toContain('href="https://chromewebstore.google.com/detail/cf-hunter-system/gjaikjfoofcifpnmonagdcgfcecolkbo/reviews" target="_blank" rel="noopener noreferrer"');
+    expect(html).toContain('>Rate on Chrome Web Store</a>');
     expect(html).not.toContain('SUPPORT DEVELOPMENT');
     expect(html).not.toContain('Optional contribution via Razorpay');
     expect(html.match(/<a class="system-action" href=/g)).toHaveLength(3);
@@ -274,4 +281,57 @@ test('first visible Codeforces page claims welcome and manual diamond event reop
     expect(reopened).not.toBe(note);
     await events.visibilitychange();
     expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
+});
+
+
+test('reminder has voluntary contribution and rating buttons, normal Not Now dismissal, and a separate 30-day snooze', async () => {
+    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => true) } };
+    const reminder = track(showSupportReminder());
+    const html = reminder.content.innerHTML;
+    expect(html).toContain('>Want more features?</a>');
+    expect(html).toContain('>Rate on Chrome Web Store</a>');
+    expect(html).toContain("Don't show this for 30 days");
+    expect(reminder.panel.children[0].shadowRoot.innerHTML).toContain('>NOT NOW</button>');
+    expect(showSupportReminder()).toBe(reminder);
+    await reminder.content.querySelector('.reminder-snooze').onclick();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'SNOOZE_SUPPORT_REMINDER' });
+    expect(reminder.panel.isConnected).toBe(false);
+});
+
+test('snooze never claims it saved a preference when local storage fails, and preview does not modify real schedule', async () => {
+    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => false) } };
+    const reminder = track(showSupportReminder());
+    await reminder.content.querySelector('.reminder-snooze').onclick();
+    expect(reminder.panel.isConnected).toBe(true);
+    expect(reminder.content.querySelector('.reminder-snooze').disabled).toBe(false);
+    expect(reminder.content.querySelector('.reminder-status').textContent).toContain('Could not save');
+    await reminder.close();
+    chrome.runtime.sendMessage.mockClear();
+    const preview = track(showSupportReminder({ preview: true }));
+    await preview.content.querySelector('.reminder-snooze').onclick();
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(preview.panel.isConnected).toBe(false);
+});
+
+test('the automatic reminder is checked only on a visible, focused quiet page with no open secondary projections', async () => {
+    const messages = jest.fn(async () => true);
+    globalThis.chrome = { runtime: { sendMessage: messages } };
+    globalThis.document.hasFocus = () => true;
+    globalThis.document.addEventListener = jest.fn();
+    globalThis.window.location = { href: 'https://codeforces.com/contest/123/problem/A' };
+    registerSupportReminder({ mode: 'production', handle: 'hunter' });
+    await jest.advanceTimersByTimeAsync(1200);
+    expect(messages).not.toHaveBeenCalled();
+    globalThis.window.location.href = 'https://codeforces.com/profile/hunter';
+    const info = track(showSystemInfo('HUNTER LEVEL'));
+    registerSupportReminder({ mode: 'production', handle: 'hunter' });
+    await jest.advanceTimersByTimeAsync(1200);
+    expect(messages).not.toHaveBeenCalled();
+    await info.close();
+    const focus = window.addEventListener.mock.calls.find(([event]) => event === 'focus')[1];
+    await focus();
+    expect(messages).toHaveBeenCalledWith({ type: 'CLAIM_SUPPORT_REMINDER' });
+    track(showSupportReminder());
+    await focus();
+    expect(messages).toHaveBeenCalledTimes(1);
 });

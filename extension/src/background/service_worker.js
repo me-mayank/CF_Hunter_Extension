@@ -3,11 +3,15 @@ import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmi
 
 import { setCachedProfile } from '../storage/profileCache.js';
 import { createArchitectOnboarding } from './architectOnboarding.js';
+import { createSupportReminder } from './supportReminder.js';
+import { isReminderPage } from '../shared/reminderPolicy.js';
 import { createSubmissionRegistry, createSharedStatusLookup, createSyncBatcher } from './submissionRegistry.js';
 
 console.log("Hunter System: Service Worker loaded.");
 
 const architectOnboarding = createArchitectOnboarding(chrome.storage.local,
+    (name, fn) => navigator.locks.request(name, fn));
+const supportReminder = createSupportReminder(chrome.storage.local,
     (name, fn) => navigator.locks.request(name, fn));
 let installInitialization = Promise.resolve();
 
@@ -95,6 +99,9 @@ async function trackerRequest(request) {
     case 'TRACKER_PUBLISH': {
         const notice = await registry.publish(mode, handle, request.notice);
         if (notice) await notifyForeground(notice);
+        // Count independently of whether a replay produced a new registry
+        // entry. The bounded reminder store deduplicates the submission ID.
+        await supportReminder.noteVerifiedSolve(mode, request.notice).catch(() => {});
         return true;
     }
     case 'TRACKER_ACK': {
@@ -109,9 +116,12 @@ async function trackerRequest(request) {
 
 
 chrome.runtime.onInstalled.addListener(details => {
-    installInitialization = architectOnboarding.install(details?.reason).catch(error => {
-        console.warn('Hunter System: architect onboarding initialization failed', error);
-    });
+    installInitialization = Promise.all([
+        architectOnboarding.install(details?.reason).catch(error => {
+            console.warn('Hunter System: architect onboarding initialization failed', error);
+        }),
+        supportReminder.initialize().catch(() => {})
+    ]);
     chrome.contextMenus.create({
         id: "scan_hunter",
         title: "Scan Target (Hunter System)",
@@ -173,6 +183,17 @@ async function openExtensionPopup(sender) {
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.type === 'CLAIM_ARCHITECT_WELCOME') {
         installInitialization.then(() => architectOnboarding.claim()).then(sendResponse, () => sendResponse(false));
+        return true;
+    }
+    if (request.type === 'CLAIM_SUPPORT_REMINDER' || request.type === 'SNOOZE_SUPPORT_REMINDER') {
+        const respond = async () => {
+            await installInitialization;
+            if (!isReminderPage(sender.url || sender.tab?.url) || await getBackendMode() !== 'production') return false;
+            if (request.type === 'SNOOZE_SUPPORT_REMINDER') return supportReminder.snooze();
+            if (sender.tab?.active !== true) return false;
+            return supportReminder.claim();
+        };
+        respond().then(sendResponse, () => sendResponse(false));
         return true;
     }
     if (request.type?.startsWith('TRACKER_')) {

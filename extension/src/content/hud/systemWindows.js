@@ -1,11 +1,12 @@
 import { translateRank, formatNumber } from '../../shared/terminology.js';
-import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow, restoreWorkspace } from './floatingWindow.js';
+import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow, restoreWorkspace, isWorkspaceHidden } from './floatingWindow.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { SystemHeader } from '../components/SystemHeader.js';
 import { systemTokens, typography, ensureSystemFont } from '../components/sharedStyles.js';
 import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
 import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
 import { getInfoDefinition, getInfoId } from './infoCatalog.js';
+import { isReminderPage, SUPPORT_URL, REVIEW_URL } from '../../shared/reminderPolicy.js';
 import { workspaceRecords, rememberWorkspaceWindow, forgetWorkspaceWindow, rememberDismissedSubmission, wasSubmissionDismissed } from '../../storage/workspaceState.js';
 
 const notices = new Map();
@@ -13,8 +14,9 @@ const notices = new Map();
 const dismissedSubmissions = new Set();
 const infoWindows = new Map();
 let nextNoticeId = 0;
+let reminderWindow = null;
 
-function makeWindow({ title, onClosed, info = false, wide = false, workspaceId }) {
+function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, footerLabel = 'ACKNOWLEDGE' }) {
     // Use the actual HUD shell, not a second approximation of its visual style.
     ensureSystemFont();
     const frame = new SystemFrame({ compact: true });
@@ -95,6 +97,16 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId }
                 flex:1 1 120px; width:auto; min-width:0; padding:8px 10px; text-transform:uppercase;
             }
             .architect-support { margin-top:14px; }
+            .architect-rating { margin-top:8px; }
+            .support-reminder { display:flex; flex-direction:column; gap:10px; text-align:center; padding:6px 4px; }
+            .support-reminder p { margin:0 0 4px; }
+            .system-action.reminder-snooze {
+                align-self:center; width:auto; min-height:32px; padding:6px 10px;
+                font-size:12px; letter-spacing:0; color:var(--sys-text-label);
+            }
+            .reminder-status:empty { display:none; }
+            .reminder-status { font-size:12px; color:var(--sys-color-warning); }
+            .reminder-snooze:disabled { opacity:.6; cursor:wait; }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
                 padding-top:12px; border-top:var(--sys-border-inner) solid var(--sys-frame-secondary);
@@ -153,7 +165,7 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId }
         </style>
         <div id="header"></div>
         <div class="body ${info ? 'info' : 'notice'}"></div>
-        <div class="window-footer"><button class="acknowledge system-action" type="button">ACKNOWLEDGE</button></div>`;
+        <div class="window-footer"><button class="acknowledge system-action" type="button">${footerLabel}</button></div>`;
     shadow.querySelector('.acknowledge').onclick = close;
     let explanation = getInfoDefinition('SYSTEM REWARD');
     const header = new SystemHeader(title, {
@@ -394,6 +406,70 @@ export function registerArchitectNote() {
     welcome();
 }
 
+// The periodic reminder is intentionally not a persisted workspace panel:
+// navigating away or reloading dismisses it for the normal cooldown, so it
+// cannot follow a hunter into a contest or problem-solving page.
+export function showSupportReminder({ preview = false } = {}) {
+    if (reminderWindow) return reminderWindow;
+    const projection = makeWindow({
+        title: 'SYSTEM UPGRADE', info: true, footerLabel: 'NOT NOW',
+        onClosed: () => { if (reminderWindow === projection) reminderWindow = null; }
+    });
+    reminderWindow = projection;
+    projection.content.innerHTML = `
+        <div class="support-reminder">
+            <p>The SYSTEM has been tracking your progress. If you've enjoyed the experience, help the Architect build what's next, or share your feedback on the Chrome Web Store.</p>
+            <a class="system-action" href="${SUPPORT_URL}" target="_blank" rel="noopener noreferrer" title="Opens the Razorpay contribution page" aria-label="Want more features? Open the Razorpay contribution page">Want more features?</a>
+            <a class="system-action" href="${REVIEW_URL}" target="_blank" rel="noopener noreferrer">Rate on Chrome Web Store</a>
+            <button class="system-action reminder-snooze" type="button">Don't show this for 30 days</button>
+            <div class="reminder-status" role="status"></div>
+        </div>`;
+    const snooze = projection.content.querySelector('.reminder-snooze');
+    const status = projection.content.querySelector('.reminder-status');
+    snooze.onclick = async () => {
+        if (preview) { await projection.close(); return; }
+        snooze.disabled = true;
+        status.textContent = '';
+        try {
+            if (await chrome.runtime.sendMessage({ type: 'SNOOZE_SUPPORT_REMINDER' }) === true) {
+                await projection.close();
+                return;
+            }
+        } catch {}
+        snooze.disabled = false;
+        status.textContent = 'Could not save the reminder preference. Try again.';
+    };
+    projection.open();
+    return projection;
+}
+
+export function registerSupportReminder({ mode, handle } = {}) {
+    // Only signed-in production hunters on quiet pages. No repeating timer,
+    // no background polling and no queue of reminders behind other windows.
+    if (mode !== 'production' || !handle || handle === 'guest' || !isReminderPage(window.location.href)) return;
+    let checking = false, shown = false;
+    const eligible = () => !document.hidden && document.hasFocus() && !isWorkspaceHidden() &&
+        !notices.size && !infoWindows.size && !reminderWindow;
+    const check = async () => {
+        if (checking || shown || !eligible()) return;
+        checking = true;
+        try {
+            const claimed = await chrome.runtime.sendMessage({ type: 'CLAIM_SUPPORT_REMINDER' });
+            if (claimed === true) {
+                shown = true;
+                // If the user begins another interaction during the local
+                // storage read, skip the reminder rather than interrupt it.
+                if (eligible()) showSupportReminder();
+            }
+        } catch {}
+        finally { checking = false; }
+    };
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener('focus', check);
+    // Let first-install onboarding and the existing local XP recovery finish.
+    setTimeout(check, 1200);
+}
+
 export function showSkillsRequiredInfo() {
     return showSystemInfo('SKILLS REQUIRED');
 }
@@ -413,6 +489,7 @@ export function registerProjectionPreviews() {
                 case 'xp': xp(); break;
                 case 'level': level(); break;
                 case 'skills': showSkillsRequiredInfo(); break;
+                case 'reminder': showSupportReminder({ preview: true }); break;
                 case 'all':
                     xp();
                     level();

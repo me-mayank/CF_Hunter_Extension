@@ -110,6 +110,7 @@ The backend is Node.js/Express with BullMQ/Redis, MongoDB Atlas, and SSE.
 | `src/content/scrapers/` | Read signed-in handle, rating/tags, and relevant DOM information without requesting credentials. |
 | `src/content/submissionTracker.js` | Prepare reward previews, capture submission intent, observe judging, reconcile receipts, and refresh profile. |
 | `src/background/service_worker.js` | REST message routing, session-based notification claims, context menus, workspace shortcut and browser popup. |
+| `src/background/supportReminder.js`, `src/shared/reminderPolicy.js` | Local-only installation engagement threshold and reminder cooldowns; serialized claim for foreground quiet pages, no backend traffic. |
 | `src/api/hunterApiClient.js` | Wrap profile, status, refresh, comparison, health, reward preview and submission verify APIs. |
 | `src/content/sse/registrationStream.js` | Content-script-owned SSE stage updates and registration progress. |
 | `src/runtime/`, `src/shared/` | Pure threat, gate, comparison, reward calculations, game labels and environment settings. |
