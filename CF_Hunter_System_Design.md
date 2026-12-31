@@ -165,7 +165,7 @@ centred between balanced side tracks.
   when a secondary projection is still open; acknowledged secondary windows
   are never restored. The SYSTEM nav button restores or raises the main HUD
   before closing it, and animation failures settle to the requested state.
-- The main-header diamond opens **NOTE FROM THE ARCHITECT**, a single,
+- The main-header diamond opens **FROM THE ARCHITECT**, a single,
   independently draggable wide SYSTEM panel with Mayank Tripathi's LinkedIn,
   GitHub and Codeforces profile links. Fresh installs automatically show it on
   the first visible Codeforces document, via a local installation-only claim

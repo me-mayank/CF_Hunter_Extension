@@ -232,6 +232,7 @@ test('Architect note uses the shared wide frame, exact author and three safe ext
     const html = note.content.innerHTML;
     expect(note.panel.style.cssText).toContain('min(600px, calc(100vw - 24px))');
     expect(html).toContain('Mayank Tripathi');
+    expect(html).toContain('The SYSTEM may be keeping score, but the real character development is happening on your side of the screen.');
     for (const url of ['https://www.linkedin.com/in/mayank-tripathi-ba4917327/', 'https://github.com/me-mayank', 'https://codeforces.com/profile/me_mayank20']) {
         expect(html).toContain('href="' + url + '" target="_blank" rel="noopener noreferrer"');
     }

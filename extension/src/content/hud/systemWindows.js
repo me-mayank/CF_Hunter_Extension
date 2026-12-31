@@ -320,11 +320,12 @@ export function showSystemInfo(title, message, { wide = false, reveal = false } 
 }
 
 export function showArchitectNote({ reveal = true } = {}) {
-    return showSystemInfo('NOTE FROM THE ARCHITECT', `
+    return showSystemInfo('FROM THE ARCHITECT', `
         <div class="architect-note">
             <p class="welcome">Welcome, Hunter.</p>
-            <p>I built CF Hunter System to make the journey of improving at competitive programming a little more rewarding. Every problem solved is a step forward, and the real achievement is the skill you build along the way.</p>
-            <p>Thank you for being part of this journey. Keep solving, keep levelling up, and make the progress your own.</p>
+            <p>I built CF Hunter System to make the journey of improving at competitive programming a little more rewarding. Every problem solved is a step forward.</p>
+            <p>The SYSTEM may be keeping score, but the real character development is happening on your side of the screen.</p>
+            <p>Keep solving, keep levelling up, and make the progress your own.</p>
             <div class="architect-signature">
                 <div class="architect-name">Mayank Tripathi</div>
                 <div class="architect-links">

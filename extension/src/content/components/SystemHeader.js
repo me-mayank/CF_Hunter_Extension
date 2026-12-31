@@ -155,7 +155,7 @@ export class SystemHeader {
                 <div class="title"></div>
             </div>
             <div class="actions"><button class="info-btn" id="btn-info" type="button" aria-label="Open information window" title="Information">[i]</button>
-            <button class="support-btn" type="button" title="Note from the Architect" aria-label="Open note from the Architect" id="btn-support">
+            <button class="support-btn" type="button" title="From the Architect" aria-label="Open From the Architect" id="btn-support">
                 <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                     <path d="M12 2L4 10l8 12 8-12-8-8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                     <path d="M4 10h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>

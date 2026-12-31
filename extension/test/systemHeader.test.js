@@ -59,7 +59,7 @@ test('the main header diamond opens the Architect note locally, without a backgr
     globalThis.chrome = { runtime: { sendMessage: jest.fn() } };
     globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
     const { shadowRoot } = new SystemHeader('THREAT ANALYSIS');
-    expect(shadowRoot.innerHTML).toContain('title="Note from the Architect" aria-label="Open note from the Architect"');
+    expect(shadowRoot.innerHTML).toContain('title="From the Architect" aria-label="Open From the Architect"');
     const diamond = shadowRoot.getElementById('btn-support');
     const stopPropagation = jest.fn();
     diamond.onclick({ stopPropagation });
