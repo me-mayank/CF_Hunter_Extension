@@ -12,7 +12,7 @@
     
     --sys-glow: rgba(58, 214, 255, 0.4);
     --sys-glow-strong: rgba(58, 214, 255, 0.7);
-    --sys-font: 'Share Tech Mono', monospace;
+    --sys-font: 'Share Tech Mono', 'Courier New', monospace;
 }
 
 /* Base Panel Styles */

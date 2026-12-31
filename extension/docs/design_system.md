@@ -34,15 +34,17 @@ Keep skill/threat colours distinct and use visible hover/focus states.
 
 ## 2. Typography
 
-- Primary: Orbitron, Exo 2, sans-serif fallback; supporting labels/actions:
-  Rajdhani, bundled Share Tech Mono, monospace fallback.
+- One bundled typeface: Share Tech Mono, with a consistent Courier New /
+  monospace fallback. Both primary and secondary typography tokens resolve to
+  the same face. Use it in all HUDs, dialogs, navigation, popup and options;
+  form controls inherit the same font. No remote fonts.
 - Shared type scale: tier 1 (38px bold), tier 2 (18px medium), tier 3
   (14px regular/muted), with component-specific smaller labels as needed.
 - Use uppercase in-character labels, restrained letter spacing and numeric
   formatting via shared terminology utilities where appropriate. Headings are
   centred with equal-width left/right action tracks. Do not add filler copy.
-- ACKNOWLEDGE uses the supporting HUD/action font, not a visually inconsistent
-  conventional browser button. Keyboard focus and clear hit areas matter.
+- ACKNOWLEDGE and other controls use the shared SYSTEM typeface, not a
+  visually inconsistent conventional browser button. Keyboard focus and clear hit areas matter.
 
 ## 3. Components and motion
 
@@ -50,7 +52,7 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   600px maximum main width, responsive height. `SystemGlass`: dark translucent
   surface and subtle gradients, no backdrop blur between windows.
 - `SystemHeader`: balanced centered title, close, information where appropriate,
-  and main-header diamond opening the actual extension popup. Each independent
+  and main-header diamond opening the independent Architect note. Each independent
   window closes separately. `systemWindows.js` composes the shared frame and
   header for notices and information.
 - `floatingWindow.js` / `windowLayout.js`: drag, stacking, square-ring placement
@@ -63,7 +65,38 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   information projections, thin scroll track when required. Body content scrolls
   without hiding the action. No dismissal timers.
 - Workspace shortcut: Option+S / Alt+S hides/restores existing projections,
-  preserving their positions, stack and acknowledgement state in the document.
+  preserving their positions, stack and acknowledgement state across page
+  reloads and same-tab Codeforces navigation. The browser-tab session snapshot
+  stores open-window descriptors, coordinates, stacking and hidden state;
+  profile/mode changes do not restore another hunter's snapshot. Information
+  markup is rebuilt from the extension catalog. Shared submission rewards use
+  the existing Chrome-local registry (only their layout is stored per tab).
+  Acknowledged windows are removed synchronously; submission acknowledgements
+  survive refresh and revised XP may appear under a separate correction key.
+  If the main HUD was explicitly closed, the next shortcut summons it first.
+  The SYSTEM button raises a covered main panel before toggling it closed.
+  Rejected or stalled animations settle to the requested visibility.
+- Architect note: main-width (600px maximum), same frame and independent
+  acknowledgement action; author Mayank Tripathi and three external profile
+  links. Fresh installs claim a one-time local welcome on the first visible
+  Codeforces document; both diamonds reopen it on demand. The optional
+  “Want more features?” button opens the Razorpay contribution page in a separate tab;
+  “Rate on Chrome Web Store” opens the extension's review page.
+- SYSTEM UPGRADE reminder: voluntary contribution and rating actions, neutral
+  wording and small “Don't show this for 30 days” snooze, with NOT NOW / close
+  using the normal 14-day cooldown. First eligibility is 14 days after
+  initialization plus 20 distinct positive, verified first-solve receipts.
+  Production only, foreground home/profile or problem pages with a published
+  difficulty rating, and no other secondary
+  projections. The installation-scoped schedule is in Chrome local storage;
+  reminder windows are intentionally transient on navigation/refresh so they
+  cannot follow the player into an active contest or unrated problem. Development preview does not write
+  a real schedule.
+  All Architect profile links and support actions reuse the angular SYSTEM
+  control styling shared with ACKNOWLEDGE.
+- Hunter profile photos prefer the current Codeforces profile image, then API
+  and existing profile data; a local placeholder is used only when needed.
+  The nav SYSTEM badge aligns to native menu text and adapts to font changes.
 
 ## 4. Terminology
 

@@ -5,7 +5,7 @@ const cached = { currentRating: 1200, hunterLevel: 8 };
 const fresh = { currentRating: 1200, hunterLevel: 9 };
 const setCachedProfile = jest.fn();
 const getCachedProfile = jest.fn(async () => cached);
-jest.unstable_mockModule('../src/content/hud/systemWindows.js', () => ({ showSystemWindow, dismissSystemWindow: jest.fn(), checkMilestones: jest.fn() }));
+jest.unstable_mockModule('../src/content/hud/systemWindows.js', () => ({ showSystemWindow, dismissSystemWindow: jest.fn(), checkMilestones: jest.fn(), reconcileSharedLayouts: jest.fn() }));
 jest.unstable_mockModule('../src/storage/profileCache.js', () => ({ getCachedProfile, setCachedProfile }));
 jest.unstable_mockModule('../src/content/scrapers/profileScraper.js', () => ({ scrapeLoggedInHandle: () => 'Mayank' }));
 const { startSubmissionTracker, matchSubmission, readVerdict } = await import('../src/content/submissionTracker.js');
@@ -60,7 +60,7 @@ test.each([
     globalThis.chrome = { runtime: { sendMessage } };
     startSubmissionTracker();
     await new Promise(resolve => setImmediate(resolve));
-    expect(sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 12 });
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 12, questIntent: expect.objectContaining({ contest: '1', index: 'A1', started: expect.any(Number) }) }));
     expect(showSystemWindow.mock.calls.at(-1)[1]).toBe(message);
     expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', submissionNotice: true });
     if (verdict === 'OK') {
@@ -169,7 +169,7 @@ test('a WA appears immediately from the live DOM even if the Codeforces API hang
         await flushTasks();
         expect(showSystemWindow).toHaveBeenCalledTimes(1);
         expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('ATTACK MISSED'), 'No XP earned.', expect.objectContaining({ key: 'submission-42', submissionNotice: true }));
-        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 42 });
+        expect(page.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 42, questIntent: expect.objectContaining({ contest: '1', index: 'A1', started: expect.any(Number) }) }));
         expect(page.data.size).toBe(0);
     } finally { page.cleanup(); }
 });
@@ -218,7 +218,7 @@ test('a submission form handled without navigation starts tracking the new row i
         page.mutate();
         await flushTasks();
         expect(showSystemWindow.mock.calls.map(call => call[2].key)).toEqual(['submission-81']);
-        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 81 });
+        expect(page.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 81, questIntent: expect.objectContaining({ contest: '1', index: 'A1', started: expect.any(Number) }) }));
     } finally { page.cleanup(); }
 });
 
@@ -280,7 +280,7 @@ test('opening a rated problem prepares XP locally before the server preflight re
         await flushTasks();
         expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('MONSTER DEFEATED'), '+50 XP',
             expect.objectContaining({ key: 'submission-201', xp: 50, detail: 'Estimated' }));
-        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 201 });
+        expect(page.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 201, questIntent: expect.objectContaining({ contest: '1', index: 'A1', started: expect.any(Number) }) }));
         // Even if confirmation is still pending, the optimistic UI is open.
         expect(typeof confirm).toBe('function');
     } finally { page.cleanup(); }
@@ -464,6 +464,44 @@ test('a different Codeforces page resumes four shared pending submissions and pu
         for (const timer of intervals) clearInterval(timer);
         intervalSpy.mockRestore();
         page.cleanup();
+        delete globalThis.chrome.storage;
+    }
+});
+
+test('recovery sends the latest shared receipt with its stable key and retries an acknowledgement that was interrupted by refresh', async () => {
+    const page = livePage({ pathname: '/blog/entry/124' });
+    globalThis.chrome.storage = { local: {} };
+    globalThis.chrome.runtime.onMessage = { addListener: jest.fn() };
+    globalThis.window.addEventListener = jest.fn();
+    const intervalSpy = jest.spyOn(globalThis, 'setInterval').mockImplementation(() => 1);
+    const notice = {
+        key: 'submission-reload-ack-test', handle: 'mayank', title: 'MONSTER DEFEATED',
+        message: 'Confirmed', options: { xp: 75, submissionNotice: true }
+    };
+    let acks = 0;
+    showSystemWindow.mockReturnValue(null); // local tombstone from the previous document
+    page.sendMessage.mockImplementation(async req => {
+        if (req.type === 'TRACKER_LIST') return { intents: [], notices: [notice] };
+        if (req.type === 'TRACKER_ACK') return ++acks === 1 ? null : true;
+        return true;
+    });
+    try {
+        startSubmissionTracker();
+        await flushTasks();
+        expect(showSystemWindow).toHaveBeenCalledWith('MONSTER DEFEATED', 'Confirmed',
+            expect.objectContaining({ key: notice.key, xp: 75, sharedNotice: true, onAcknowledge: expect.any(Function) }));
+        expect(acks).toBe(1);
+        await page.listeners.get('visibilitychange')();
+        await flushTasks();
+        expect(acks).toBe(2);
+        await page.listeners.get('visibilitychange')();
+        expect(acks).toBe(2);
+        expect(page.sendMessage.mock.calls.every(([req]) => ['TRACKER_LIST', 'TRACKER_ACK'].includes(req.type))).toBe(true);
+        expect(fetch).not.toHaveBeenCalled();
+    } finally {
+        intervalSpy.mockRestore();
+        page.cleanup();
+        showSystemWindow.mockReset();
         delete globalThis.chrome.storage;
     }
 });

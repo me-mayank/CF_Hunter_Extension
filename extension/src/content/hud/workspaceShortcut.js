@@ -2,14 +2,20 @@ import { toggleWorkspace } from './floatingWindow.js';
 
 // Chrome normally consumes the registered command before it reaches the page.
 // Older installs/conflicting shortcuts may only deliver the DOM key event.
-export function createWorkspaceShortcutHandler(toggle, now = () => performance.now()) {
-    let lastHandled;
-    return source => {
-        const time = now();
-        // Guard against a browser dispatching both paths for one physical key.
-        // Repeated deliberate presses through the same path are not debounced.
-        if (lastHandled && lastHandled.source !== source && time - lastHandled.time < 150) return;
-        lastHandled = { source, time };
+export function createWorkspaceShortcutHandler(toggle, now = () => Date.now()) {
+    const recent = [];
+    return (source, dispatchedAt = now()) => {
+        const arrival = now();
+        const time = Number.isFinite(dispatchedAt) ? dispatchedAt : arrival;
+        // Pair one browser command with one DOM dispatch of the same physical
+        // press, even if the worker/tab query delivered its message late.
+        for (let i = recent.length - 1; i >= 0; i--) {
+            if (arrival - recent[i].arrival > 2000) recent.splice(i, 1);
+        }
+        const duplicate = recent.findIndex(event => event.source !== source && Math.abs(time - event.time) < 350);
+        if (duplicate !== -1) { recent.splice(duplicate, 1); return; }
+        recent.push({ source, time, arrival });
+        if (recent.length > 32) recent.shift();
         return toggle();
     };
 }
@@ -30,6 +36,6 @@ export function registerWorkspaceShortcut() {
         if (!event.repeat) handle('keyboard');
     }, true);
     chrome.runtime.onMessage.addListener(request => {
-        if (request.type === 'TOGGLE_HUD') handle('command');
+        if (request.type === 'TOGGLE_HUD') handle('command', request.at);
     });
 }

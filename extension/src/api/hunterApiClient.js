@@ -21,7 +21,9 @@ async function fetchWithColdStartDetection(url, options = {}) {
         } else if (response.status === 429) {
             return { ok: false, reason: 'RATE_LIMITED' };
         } else {
-            return { ok: false, reason: 'SERVER_ERROR', status: response.status };
+            const retryAfter = Number(response.headers?.get?.('Retry-After'));
+            return { ok: false, reason: 'SERVER_ERROR', status: response.status,
+                ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfter } : {}) };
         }
     } catch (error) {
         return { ok: false, reason: 'UNREACHABLE', error: error.message };
@@ -69,4 +71,11 @@ export async function getDifficultyRewards(handle, mode) {
     return fetchWithColdStartDetection(`${mode ? BACKEND_URLS[mode] : await backendURL()}/hunter/${encodeURIComponent(handle)}/difficulty-rewards`, {
         signal: AbortSignal.timeout(15000)
     });
+}
+
+export async function getDailyQuest(mode, handle, date) {
+    return fetchWithColdStartDetection(
+        `${BACKEND_URLS[mode]}/hunter/${encodeURIComponent(handle)}/daily-quest?date=${encodeURIComponent(date)}`,
+        { signal: AbortSignal.timeout(45000) }
+    );
 }

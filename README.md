@@ -10,7 +10,7 @@ CF Hunter System brings a *Solo Leveling*-inspired RPG overlay to Codeforces. Yo
 
 ## Your first hunt
 
-Install the extension using the banner above, then open your [Codeforces profile](https://codeforces.com/profile). Use `Alt+S` (`Option+S` on macOS) to hide all open SYSTEM projections together, then press it again to restore them.
+Install the extension using the banner above, then open your [Codeforces profile](https://codeforces.com/profile). Use `Alt+S` (`Option+S` on macOS) to hide all open SYSTEM projections together, then press it again to restore them. If the main HUD was closed, the shortcut summons it first. The top-right diamond opens the From the Architect; new installations show that note automatically on their first Codeforces visit.
 
 | Open on Codeforces | What you can see |
 | --- | --- |

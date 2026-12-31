@@ -36,7 +36,7 @@ function requestPopup(sender = { tab: { windowId: 9 } }) {
     });
 }
 
-test('the diamond opens the native extension action popup in the originating browser window', async () => {
+test('the legacy popup message opens the native extension action popup in the originating browser window', async () => {
     expect(await requestPopup()).toEqual({ ok: true, mode: 'toolbar' });
     expect(openPopup).toHaveBeenCalledWith({ windowId: 9 });
     expect(createWindow).not.toHaveBeenCalled();

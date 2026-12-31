@@ -22,7 +22,7 @@ and OpenAPI specification are the authoritative backend details.
 ```text
 Codeforces DOM ── content script ── SYSTEM projections (isolated Shadow DOM)
        │                │                  ↑
-       │                ├─ tab sessionStorage (intent backup, reward preview)
+       │                ├─ tab sessionStorage (intent backup, reward preview, workspace)
        │                ├─ chrome.storage.local (cached Hunter profiles)
        │                └─ service worker ── REST ── Hunter Engine
        └─ local public API fallback          SSE       │
@@ -110,11 +110,12 @@ The backend is Node.js/Express with BullMQ/Redis, MongoDB Atlas, and SSE.
 | `src/content/scrapers/` | Read signed-in handle, rating/tags, and relevant DOM information without requesting credentials. |
 | `src/content/submissionTracker.js` | Prepare reward previews, capture submission intent, observe judging, reconcile receipts, and refresh profile. |
 | `src/background/service_worker.js` | REST message routing, session-based notification claims, context menus, workspace shortcut and browser popup. |
+| `src/background/supportReminder.js`, `src/shared/reminderPolicy.js` | Local-only installation engagement threshold and reminder cooldowns; serialized claim for foreground quiet pages or rated practice problems, no backend traffic. |
 | `src/api/hunterApiClient.js` | Wrap profile, status, refresh, comparison, health, reward preview and submission verify APIs. |
 | `src/content/sse/registrationStream.js` | Content-script-owned SSE stage updates and registration progress. |
 | `src/runtime/`, `src/shared/` | Pure threat, gate, comparison, reward calculations, game labels and environment settings. |
 | `src/storage/profileCache.js` | Mode-scoped cached profiles in Chrome local storage (15-minute TTL; stale values may render with refresh indication). |
-| `src/storage/rewardPreview.js`, `hudState.js` | Bounded problem estimates and main HUD state in tab-local sessionStorage. |
+| `src/storage/rewardPreview.js`, `hudState.js`, `workspaceState.js` | Tab-local problem estimates, main HUD state and reload-persistent workspace layout/visibility/notice descriptors. Shared XP receipt content stays in the existing Chrome-local submission registry. |
 | `src/content/components/`, `src/content/hud/` | Shared shell/typography; window layout, independent animations, visibility, and notifications. |
 | `src/popup/`, `options/` | Extension action popup and backend selection/dev previews. |
 
@@ -161,9 +162,17 @@ centred between balanced side tracks.
   scrollbar only if needed.
 - Option+S on macOS / Alt+S on Windows or Linux hides/restores all open projections
   with their individual animations, positions and stacking preserved in the
-  current document. Closed/acknowledged windows are not restored.
-- The main-header diamond opens the **real extension toolbar popup** and
-  falls back to a standalone window containing the same manifest popup.
+  current document. A deliberately closed main HUD is summoned first, even
+  when a secondary projection is still open; acknowledged secondary windows
+  are never restored. The SYSTEM nav button restores or raises the main HUD
+  before closing it, and animation failures settle to the requested state.
+- The main-header diamond opens **FROM THE ARCHITECT**, a single,
+  independently draggable wide SYSTEM panel with Mayank Tripathi's LinkedIn,
+  GitHub and Codeforces profile links. Fresh installs automatically show it on
+  the first visible Codeforces document, via a local installation-only claim
+  protected by a worker lock. Updates do not auto-open it; manual reopening
+  remains available without network access. The extension's toolbar icon
+  continues to open its native popup.
 - Structural purple remains saturated (`#9D00FF`); text/icons use legible
   lavender (`#D7A8FF`) in affected areas. Mana number, monster class, Skills
   Required and header actions improve contrast while the bar, glass, frame,

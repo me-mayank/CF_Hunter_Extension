@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
 import { PROJECTION_OPEN_MS, PROJECTION_CLOSE_MS } from '../src/content/hud/projectionMotion.js';
 import {
-    registerWindow, unregisterWindow, toggleWorkspace, restoreWorkspace, setWindowOpen,
+    registerWindow, unregisterWindow, toggleWorkspace, toggleMainWindow, restoreWorkspace, setWindowOpen,
     isWorkspaceHidden, isWindowOpen, isWindowVisible, bringForward
 } from '../src/content/hud/floatingWindow.js';
 import { createWorkspaceShortcutHandler, isWorkspaceShortcut } from '../src/content/hud/workspaceShortcut.js';
@@ -75,23 +75,79 @@ test('workspace toggle animates every open projection and restores position, sta
     expect(onMainOpenChange).not.toHaveBeenCalled();
 });
 
-test('dismissed projections stay closed; a manually closed main HUD can be summoned alone', async () => {
+test('a dismissed main HUD can be summoned while other projections remain open', async () => {
     const main = mockPanel();
     const xp = mockPanel();
     const onOpenChange = jest.fn();
     await registerWindow(main, { main: true, positioned: true, open: false, onOpenChange });
     await registerWindow(xp);
-    // Only the XP window was open. Global hide/restore must not reopen main.
-    await toggleWorkspace();
+    // First shortcut summons the main; subsequent shortcuts still hide and
+    // restore the entire workspace. Independent acknowledged windows stay shut.
     await toggleWorkspace();
     expect(isWindowVisible(xp)).toBe(true);
-    expect(isWindowVisible(main)).toBe(false);
+    expect(isWindowVisible(main)).toBe(true);
+    expect(onOpenChange).toHaveBeenCalledWith(true);
     await setWindowOpen(xp, false);
     unregisterWindow(xp);
     await toggleWorkspace();
+    expect(isWindowVisible(main)).toBe(false);
+    await toggleWorkspace();
     expect(isWindowVisible(main)).toBe(true);
-    expect(onOpenChange).toHaveBeenCalledWith(true);
     expect(isWindowVisible(xp)).toBe(false);
+});
+
+test('SYSTEM badge restores a hidden main and brings a covered main to the front before toggling it closed', async () => {
+    const main = mockPanel({ left: 100, top: 100 });
+    const info = mockPanel({ left: 110, top: 110 });
+    await registerWindow(main, { main: true, positioned: true });
+    await registerWindow(info, { positioned: true });
+    bringForward(main);
+    bringForward(info);
+    await toggleMainWindow(main);
+    expect(isWindowVisible(main)).toBe(true);
+    expect(Number(main.style.zIndex)).toBeGreaterThan(Number(info.style.zIndex));
+    await toggleMainWindow(main);
+    expect(isWindowVisible(main)).toBe(false);
+    expect(isWindowVisible(info)).toBe(true);
+    await toggleMainWindow(main);
+    expect(isWindowVisible(main)).toBe(true);
+    await toggleWorkspace();
+    expect(isWorkspaceHidden()).toBe(true);
+    await toggleMainWindow(main);
+    expect(isWindowVisible(main)).toBe(true);
+    expect(isWindowVisible(info)).toBe(true);
+});
+
+test('animation factory failure cannot prevent opening and closing the SYSTEM', async () => {
+    const main = mockPanel();
+    main.animate.mockImplementation(() => { throw new Error('Animation unavailable'); });
+    await registerWindow(main, { main: true, positioned: true });
+    expect(main.style.visibility).toBe('visible');
+    await toggleWorkspace();
+    expect(main.style.visibility).toBe('hidden');
+    await toggleMainWindow(main);
+    expect(main.style.visibility).toBe('visible');
+    expect(main.inert).toBe(false);
+});
+
+test('stalled animation has a bounded fallback and late completion cannot hide a reopened panel', async () => {
+    jest.useFakeTimers();
+    try {
+        const main = mockPanel({ defer: true });
+        const opening = registerWindow(main, { main: true, positioned: true });
+        await jest.advanceTimersByTimeAsync(PROJECTION_OPEN_MS + 250);
+        await opening;
+        expect(main.style.visibility).toBe('visible');
+        const closing = toggleWorkspace();
+        const stale = main.animations.at(-1);
+        const reopening = toggleMainWindow(main);
+        main.animations.at(-1).finish();
+        stale.finish();
+        await Promise.all([closing, reopening]);
+        expect(main.style.visibility).toBe('visible');
+        expect(main.inert).toBe(false);
+        expect(jest.getTimerCount()).toBe(0);
+    } finally { jest.useRealTimers(); }
 });
 
 test('notifications arriving while hidden wait for the workspace to be restored', async () => {
@@ -147,4 +203,16 @@ test('duplicate browser command and DOM event are handled only once per physical
     now += 400;
     handle('keyboard');
     expect(toggle).toHaveBeenCalledTimes(3);
+});
+
+test('late delivery of a browser command is paired using its dispatch timestamp', () => {
+    const toggle = jest.fn();
+    let now = 1000;
+    const handle = createWorkspaceShortcutHandler(toggle, () => now);
+    handle('keyboard');
+    now += 600;
+    handle('command', 1010); // worker message arrived late, physical press did not
+    expect(toggle).toHaveBeenCalledTimes(1);
+    handle('keyboard');
+    expect(toggle).toHaveBeenCalledTimes(2);
 });

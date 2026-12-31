@@ -3,7 +3,7 @@ import { CF_VERDICT_MAPPING } from '../shared/constants.js';
 import { getCachedProfile, setCachedProfile } from '../storage/profileCache.js';
 import { scrapeLoggedInHandle } from './scrapers/profileScraper.js';
 import { scrapeProblem } from './scrapers/problemScraper.js';
-import { showSystemWindow, dismissSystemWindow, checkMilestones } from './hud/systemWindows.js';
+import { showSystemWindow, dismissSystemWindow, checkMilestones, reconcileSharedLayouts } from './hud/systemWindows.js';
 
 const storageKey = 'cfHunter.submission.v1';
 const sharedAvailable = () => !!chrome.storage?.local;
@@ -16,10 +16,19 @@ function renderSharedNotice(notice, handle) {
     const signature = JSON.stringify(notice);
     if (renderedNotices.get(notice.key) === signature) return;
     renderedNotices.set(notice.key, signature);
-    showSystemWindow(notice.title, notice.message, {
-        ...notice.options, key: notice.key,
-        onAcknowledge: () => sendTracker('TRACKER_ACK', handle, { key: notice.key }).catch(() => {})
+    const acknowledge = async () => {
+        let ok;
+        try { ok = await sendTracker('TRACKER_ACK', handle, { key: notice.key }); } catch {}
+        // Worker errors can return null as well as reject. Retry that receipt
+        // on the next local registry read, without reopening the projection.
+        if (ok !== true && renderedNotices.get(notice.key) === signature) renderedNotices.delete(notice.key);
+    };
+    const projection = showSystemWindow(notice.title, notice.message, {
+        ...notice.options, key: notice.key, sharedNotice: true, onAcknowledge: acknowledge
     });
+    // Locally stored tombstones cover an immediate refresh before an ACK
+    // reached the worker. Reconcile the acknowledgement, not the XP.
+    if (projection === null) acknowledge();
 }
 function publishNotice(intent, phase, title, message, options) {
     if (!sharedAvailable()) return showSystemWindow(title, message, options);
@@ -454,7 +463,8 @@ async function track(intent, displayHandle, allowNewFinal) {
     }
     for (const delay of [0, 2500, 5000, 10000, 20000, 40000, 60000]) {
         if (delay) await sleep(delay);
-        const response = await chrome.runtime.sendMessage({ type: 'SYNC_SUBMISSION', handle: intent.handle, id: intent.id });
+        const response = await chrome.runtime.sendMessage({ type: 'SYNC_SUBMISSION', handle: intent.handle, id: intent.id,
+            questIntent: { contest: intent.contest, index: intent.index, started: intent.started } });
         if (response?.ok) {
             receiptSettled = true;
             const receipt = response.data;
@@ -580,6 +590,7 @@ export function startSubmissionTracker() {
                     if (!item.finished) launch(item);
                 }
                 for (const notice of state?.notices || []) renderSharedNotice(notice, handle);
+                if (Array.isArray(state?.notices)) reconcileSharedLayouts(state.notices.map(notice => notice.key));
             } catch {}
             finally { recovering = false; }
         };

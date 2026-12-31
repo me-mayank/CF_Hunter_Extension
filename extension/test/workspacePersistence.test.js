@@ -1,0 +1,262 @@
+import { jest } from '@jest/globals';
+
+// Each boot reloads the actual modules with fresh in-document maps and the
+// same browser-session storage, as a full document refresh would.
+class Element {
+    constructor(tag = 'div') {
+        this.tag = tag;
+        this.style = {};
+        this.children = [];
+        this.events = {};
+        this.isConnected = true;
+        this.classList = { add: jest.fn(), remove: jest.fn() };
+    }
+    appendChild(child) { this.children.push(child); }
+    replaceChildren() { this.children = []; }
+    setAttribute() {}
+    addEventListener(event, listener) { this.events[event] = listener; }
+    getClientRects() { return [{}]; }
+    getBoundingClientRect() {
+        return { left: parseFloat(this.style.left) || 0, top: parseFloat(this.style.top) || 0, width: this.tag === 'main' ? 600 : 300, height: 240 };
+    }
+    attachShadow() {
+        const cache = new Map();
+        const node = selector => {
+            if (!cache.has(selector)) cache.set(selector, new Element());
+            return cache.get(selector);
+        };
+        return this.shadowRoot = { innerHTML: '', appendChild: child => this.children.push(child), querySelector: node, getElementById: node };
+    }
+    remove() { this.isConnected = false; }
+    setPointerCapture() {}
+    animate() { return { finished: Promise.resolve(), cancel() {} }; }
+}
+jest.unstable_mockModule('../src/content/components/SystemFrame.js', () => ({
+    SystemFrame: class {
+        constructor({ compact } = {}) {
+            this.element = new Element(compact ? 'secondary' : 'main');
+            this.shadowRoot = this.element.attachShadow();
+        }
+        appendChild(child) { this.element.appendChild(child); }
+    }
+}));
+jest.unstable_mockModule('../src/content/components/SystemHeader.js', () => ({
+    SystemHeader: class {
+        constructor(title, options) {
+            this.element = new Element();
+            this.element.title = title;
+            this.element.close = options.onClose;
+            this.element.info = options.onInfo;
+            this.grip = this.element.grip = new Element();
+        }
+    }
+}));
+jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({
+    systemTokens: '', typography: '', ensureSystemFont: jest.fn(), SYSTEM_FONT_STACK: "'Share Tech Mono', 'Courier New', monospace"
+}));
+
+let values;
+beforeEach(() => { values = new Map(); });
+async function boot(scope = 'production/hunter', { main = true, width = 1440, height = 900 } = {}) {
+    jest.resetModules();
+    globalThis.innerWidth = width;
+    globalThis.innerHeight = height;
+    globalThis.window = { innerWidth, innerHeight, addEventListener: jest.fn() };
+    globalThis.matchMedia = () => ({ matches: true });
+    globalThis.sessionStorage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+    globalThis.document = {
+        createElement: tag => new Element(tag), body: new Element('body'), head: new Element('head'),
+        getElementById: () => null, querySelector: () => null, addEventListener: jest.fn()
+    };
+    const store = await import('../src/storage/workspaceState.js');
+    const floating = await import('../src/content/hud/floatingWindow.js');
+    const projections = await import('../src/content/hud/systemWindows.js');
+    const { initHUD } = await import('../src/content/hud/hudRoot.js');
+    floating.initializeWorkspaceVisibility(store.initializeWorkspaceStorage(scope));
+    const hud = main ? initHUD('PROFILE') : null;
+    const restored = projections.restoreSavedWindows();
+    return { store, floating, projections, hud, restored };
+}
+const position = panel => [panel.style.left, panel.style.top, panel.style.zIndex];
+const headerOf = projection => projection.panel.children[0].shadowRoot.getElementById('header').children[0];
+const drag = (panel, grip, x, y) => {
+    panel.events.pointerdown();
+    const rect = panel.getBoundingClientRect();
+    grip.onpointerdown({ button: 0, target: { closest: () => null }, preventDefault() {}, pointerId: 1, clientX: rect.left + 5, clientY: rect.top + 5 });
+    grip.onpointermove({ clientX: x + 5, clientY: y + 5 });
+    grip.onlostpointercapture();
+};
+const state = store => JSON.parse(values.get(store.WORKSPACE_STORAGE_KEY));
+
+test('main, skills, Architect and separate level / local XP panels reload in their dragged positions and stack order', async () => {
+    const first = await boot();
+    const { projections: p, floating: f, hud } = first;
+    const skills = p.showSkillsRequiredInfo();
+    const note = p.showArchitectNote();
+    const level = p.showSystemWindow('LEVEL UP', 'Hunter Level 12 → 13');
+    const xp = p.showSystemWindow('MONSTER DEFEATED', 'Estimated', { key: 'submission-10', xp: 30, submissionNotice: true });
+    drag(skills.panel, headerOf(skills).grip, 45, 90);
+    drag(note.panel, headerOf(note).grip, 800, 400);
+    f.bringForward(hud.container);
+    drag(xp.panel, headerOf(xp).grip, 1040, 100);
+    const previous = [hud.container, skills.panel, note.panel, level.panel, xp.panel].map(position);
+    const snapshot = state(first.store);
+    expect(snapshot.records).toHaveLength(5);
+    expect(JSON.stringify(snapshot)).not.toContain('<div class=');
+    const next = await boot();
+    expect(next.restored).toHaveLength(4);
+    expect([next.hud.container, ...next.restored.map(w => w.panel)].map(position)).toEqual(previous);
+    expect(next.restored.every(w => next.floating.isWindowVisible(w.panel))).toBe(true);
+    expect(next.restored[0].content.innerHTML).toContain('STRENGTH');
+    expect(next.restored[1].content.innerHTML).toContain('Welcome, Player.');
+    expect(next.restored[1].content.innerHTML).toContain('Want more features?');
+    expect(next.restored[2].content.children[1].textContent).toBe('Hunter Level 12 → 13');
+    expect(next.restored[3].content.children.some(node => node.textContent === '+30 XP')).toBe(true);
+});
+
+test('shortcut hidden state and separately collapsed main survive reload; restored positions clamp to a smaller viewport', async () => {
+    const first = await boot();
+    const note = first.projections.showArchitectNote();
+    drag(note.panel, headerOf(note).grip, 1000, 500);
+    await first.floating.toggleWorkspace();
+    expect(state(first.store).hidden).toBe(true);
+    const next = await boot('production/hunter', { width: 800, height: 600 });
+    expect(next.floating.isWorkspaceHidden()).toBe(true);
+    expect(next.floating.isWindowVisible(next.hud.container)).toBe(false);
+    expect(next.floating.isWindowVisible(next.restored[0].panel)).toBe(false);
+    expect(parseFloat(next.restored[0].panel.style.left)).toBeLessThanOrEqual(488);
+    await next.floating.toggleWorkspace();
+    expect(next.floating.isWindowVisible(next.restored[0].panel)).toBe(true);
+    // A main close is independent from the secondary note.
+    next.floating.bringForward(next.hud.container);
+    await next.floating.toggleMainWindow(next.hud.container);
+    const third = await boot('production/hunter', { width: 800, height: 600 });
+    expect(third.floating.isWindowOpen(third.hud.container)).toBe(false);
+    expect(third.floating.isWindowVisible(third.restored[0].panel)).toBe(true);
+});
+
+test('acknowledgement is committed before the close animation; late same-key reward is suppressed after refresh', async () => {
+    const first = await boot();
+    const info = first.projections.showSystemInfo('MANA POWER');
+    const xp = first.projections.showSystemWindow('MONSTER DEFEATED', 'XP', { key: 'submission-1', xp: 10, submissionNotice: true });
+    const closingInfo = info.close();
+    const closingXP = xp.close();
+    // No animation completion or page unload handler is needed to save.
+    expect(state(first.store).records.map(x => x.id)).toEqual(['main']);
+    const second = await boot();
+    expect(second.restored).toHaveLength(0);
+    expect(second.projections.showSystemWindow('MONSTER DEFEATED', 'XP', { key: 'submission-1', xp: 20, submissionNotice: true })).toBeNull();
+    expect(second.projections.showSystemWindow('XP CORRECTION', 'Correction', { key: 'submission-1-correction', xp: 20, submissionNotice: true })).not.toBeNull();
+    expect(second.projections.showSystemInfo('MANA POWER')).not.toBeNull();
+    await Promise.all([closingInfo, closingXP]);
+});
+
+test('shared reward retains only its layout and opens with latest registry receipt, never stale XP', async () => {
+    const first = await boot();
+    const old = first.projections.showSystemWindow('MONSTER DEFEATED', 'Estimated', { key: 'submission-42', sharedNotice: true, submissionNotice: true, xp: 40 });
+    first.projections.showSystemWindow('MONSTER DEFEATED', 'Other', { key: 'submission-stale', sharedNotice: true, submissionNotice: true, xp: 15 });
+    drag(old.panel, headerOf(old).grip, 1000, 120);
+    const oldPosition = position(old.panel);
+    const record = state(first.store).records.find(r => r.key === 'submission-42');
+    expect(record.kind).toBe('shared');
+    expect(record).not.toHaveProperty('xp');
+    expect(record).not.toHaveProperty('message');
+    const next = await boot();
+    expect(next.restored).toHaveLength(0);
+    const ack = jest.fn();
+    const confirmed = next.projections.showSystemWindow('MONSTER DEFEATED', 'Confirmed', { key: 'submission-42', sharedNotice: true, submissionNotice: true, xp: 50, onAcknowledge: ack });
+    expect(position(confirmed.panel)).toEqual(oldPosition);
+    expect(confirmed.content.children.some(node => node.textContent === '+50 XP')).toBe(true);
+    next.projections.reconcileSharedLayouts(['submission-42']);
+    expect(state(next.store).records.some(r => r.key === 'submission-stale')).toBe(false);
+    await confirmed.close();
+    expect(ack).toHaveBeenCalledTimes(1);
+    const third = await boot();
+    expect(third.projections.showSystemWindow('MONSTER DEFEATED', 'Confirmed', { key: 'submission-42', sharedNotice: true, submissionNotice: true, xp: 50 })).toBeNull();
+});
+
+test('ordinary info windows restore on unsupported pages in the same tab; signed-in account or backend changes clear snapshots', async () => {
+    const first = await boot();
+    first.projections.showSystemInfo('HUNTER LEVEL');
+    first.projections.showSystemWindow('LEVEL UP', 'Level 50');
+    const otherPage = await boot('production/hunter', { main: false });
+    expect(otherPage.restored).toHaveLength(2);
+    const otherMode = await boot('staging/hunter');
+    expect(otherMode.restored).toHaveLength(0);
+    otherMode.projections.showSystemInfo('MANA POWER');
+    const otherAccount = await boot('staging/another');
+    expect(otherAccount.restored).toHaveLength(0);
+});
+
+test('malformed storage and injected HTML cannot become active markup on reload', async () => {
+    const first = await boot();
+    const key = first.store.WORKSPACE_STORAGE_KEY;
+    values.set(key, '{not valid');
+    expect((await boot()).restored).toHaveLength(0);
+    values.set(key, JSON.stringify({
+        version: 1, scope: 'production/hunter', hidden: false, records: [
+            { id: 'info:HUNTER LEVEL', kind: 'info', infoId: 'HUNTER LEVEL', message: '<img src=x onerror=evil()>' },
+            { id: 'info:bogus', kind: 'info', infoId: 'unknown', message: '<img src=x onerror=evil()>' },
+            { id: 'notice:test', kind: 'notice', key: 'test', title: '<img src=x onerror=evil()>', message: 'Text only', layout: { left: 'nope' } }
+        ]
+    }));
+    const next = await boot();
+    expect(next.restored).toHaveLength(2);
+    expect(next.restored[0].content.innerHTML).toContain('comprehensive measure');
+    expect(next.restored[0].content.innerHTML).not.toContain('onerror=');
+    expect(next.restored[1].content.children[0].textContent).toBe('<img src=x onerror=evil()>');
+});
+
+test('daily quest opens on a non-HUD page, restores its own window position and updates after local verified AC', async () => {
+    jest.useFakeTimers();
+    try {
+        const first = await boot('production/hunter', { main: false });
+        const { dailyQuestKey, localQuestDate } = await import('../src/storage/dailyQuest.js');
+        const key = dailyQuestKey('production', 'hunter');
+        let stored = { date: localQuestDate(), quest: { date: localQuestDate(), assignedAt: Date.now(),
+            problems: [{ contestId: 123, index: 'A1', name: '<b>Practice</b>', rating: 1100 }] } };
+        let change;
+        globalThis.chrome = {
+            storage: { local: { get: async key => ({ [key]: structuredClone(stored) }) },
+                onChanged: { addListener: fn => { change = fn; } } },
+            runtime: { sendMessage: jest.fn() }
+        };
+        first.projections.registerDailyQuests({ mode: 'production', handle: 'hunter' });
+        const launcher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(launcher.textContent).toBe('QUEST 0/1');
+        expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+        launcher.onclick();
+        const panel = document.body.children.find(node => node.className === 'hunter-system-window');
+        const body = panel.children[0].shadowRoot.querySelector('.body');
+        const list = body.children.find(node => node.className === 'quest-list');
+        expect(list.children[0].children[0].children[0].textContent).toBe('<b>Practice</b>');
+        expect(list.children[0].children[1].href).toBe('https://codeforces.com/problemset/problem/123/A1');
+        expect(list.children[0].children[1].className).toBe('system-action quest-engage');
+        const shell = panel.children[0].shadowRoot.innerHTML;
+        expect(shell).toContain('window-footer quest-footer');
+        expect(shell).toContain('grid-template-columns:minmax(0,1fr) clamp(104px, 25%, 136px)');
+        expect(shell).toContain('width:min(144px,100%); min-height:40px');
+        expect(shell).toContain('@media(max-width:360px)');
+        drag(panel, headerOf({ panel }).grip, 720, 330);
+        const original = position(panel);
+        expect(state(first.store).records).toEqual([expect.objectContaining({ id: 'daily-quest', kind: 'quest' })]);
+        const next = await boot('production/hunter', { main: false });
+        next.projections.registerDailyQuests({ mode: 'production', handle: 'hunter' });
+        await jest.advanceTimersByTimeAsync(3000);
+        const restored = document.body.children.find(node => node.className === 'hunter-system-window');
+        expect(position(restored)).toEqual(original);
+        expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+        stored.quest.problems[0].completedAt = Date.now();
+        change({ [key]: { newValue: stored } }, 'local');
+        const restoredLauncher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
+        expect(restoredLauncher.textContent).toBe('QUEST 1/1');
+        const content = restored.children[0].shadowRoot.querySelector('.body');
+        const row = content.children.find(node => node.className === 'quest-list').children[0];
+        expect(row.children[1].textContent).toContain('CLEARED');
+        await headerOf({ panel: restored }).close();
+        expect(state(next.store).records).toEqual([]);
+    } finally {
+        jest.useRealTimers();
+    }
+});

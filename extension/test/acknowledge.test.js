@@ -18,6 +18,11 @@ class Element {
     replaceChildren() { this.children = []; }
     setAttribute() {}
     matches() { return false; }
+    querySelector(selector) {
+        this.queryNodes ||= new Map();
+        if (!this.queryNodes.has(selector)) this.queryNodes.set(selector, new Element());
+        return this.queryNodes.get(selector);
+    }
     addEventListener(type, callback) { this.events[type] = callback; }
     getClientRects() { return [{}]; }
     getBoundingClientRect() {
@@ -50,10 +55,10 @@ jest.unstable_mockModule('../src/content/components/SystemHeader.js', () => ({
     }
 }));
 jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({
-    systemTokens: '', typography: '', ensureSystemFont: jest.fn()
+    systemTokens: '', typography: '', ensureSystemFont: jest.fn(), SYSTEM_FONT_STACK: 'monospace'
 }));
 
-const { showSystemWindow, showSystemInfo, showSkillsRequiredInfo } = await import('../src/content/hud/systemWindows.js');
+const { showSystemWindow, showSystemInfo, showSkillsRequiredInfo, showArchitectNote, registerArchitectNote, showSupportReminder, registerSupportReminder } = await import('../src/content/hud/systemWindows.js');
 const windows = [];
 beforeEach(() => {
     jest.useFakeTimers();
@@ -103,6 +108,8 @@ test.each([
     'COMPILATION ERROR', 'LEVEL UP', 'HUNTER SYNC'
 ])('%s persists indefinitely, including after hiding and restoring the workspace', async title => {
     const notice = track(showSystemWindow(title, 'System notification'));
+    // The bounded animation watchdog is cleared on completion; no notice expiry timer.
+    await Promise.resolve();
     expect(jest.getTimerCount()).toBe(0);
     await jest.advanceTimersByTimeAsync(600000);
     expect(notice.panel.isConnected).toBe(true);
@@ -144,7 +151,7 @@ test('skills guide has all six specialties with a single readable scroll region 
     expect(shadow.innerHTML).not.toContain('max-height:50vh');
     expect(shadow.innerHTML).toContain('scrollbar-color:#b46cff');
     expect(shadow.innerHTML).toContain('min-height:44px');
-    expect(shadow.innerHTML).toContain('<div class="window-footer"><button class="acknowledge"');
+    expect(shadow.innerHTML).toContain('<div class="window-footer"><button class="acknowledge system-action"');
     expect(html).not.toContain('ACKNOWLEDGE');
     await acknowledge(skills);
     expect(skills.panel.isConnected).toBe(false);
@@ -155,7 +162,7 @@ test('information and reward acknowledgement use the same angular SYSTEM control
     const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50 }));
     for (const projection of [info, xp]) {
         const html = projection.panel.children[0].shadowRoot.innerHTML;
-        const buttonStyles = html.slice(html.indexOf('            .acknowledge {'), html.indexOf('            .glitching {'));
+        const buttonStyles = html.slice(html.indexOf('            .system-action {'), html.indexOf('            .glitching {'));
         expect(buttonStyles).toContain('font:400 15px/1.4 var(--sys-font-secondary)');
         expect(buttonStyles).toContain('letter-spacing:1px');
         expect(buttonStyles).not.toContain('var(--sys-font-primary)');
@@ -164,7 +171,7 @@ test('information and reward acknowledgement use the same angular SYSTEM control
         expect(buttonStyles).toContain('background-color:var(--sys-glass-border)');
         expect(buttonStyles).toContain('clip-path:polygon(');
         expect(buttonStyles).toContain('min-height:44px');
-        expect(buttonStyles).toContain('.acknowledge:focus-visible');
+        expect(buttonStyles).toContain('.system-action:focus-visible');
         expect(buttonStyles).not.toContain('linear-gradient');
     }
 });
@@ -222,4 +229,129 @@ test('Wrong Answer stays open through sync updates and does not return after ack
     await acknowledge(wa);
     expect(showSystemWindow('HUNTER SYNC', 'Late update', options)).toBeNull();
     expect(wa.panel.isConnected).toBe(false);
+});
+
+test('Architect note uses the shared wide frame, exact author, safe external profile links and optional support; it reopens after acknowledgement', async () => {
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 100 }));
+    const note = track(showArchitectNote());
+    const html = note.content.innerHTML;
+    expect(note.panel.style.cssText).toContain('min(600px, calc(100vw - 24px))');
+    expect(html).toContain('Mayank Tripathi');
+    expect(html).toContain('The SYSTEM may be keeping score, but the real character development is happening on your side of the screen.');
+    for (const url of ['https://www.linkedin.com/in/mayank-tripathi-ba4917327/', 'https://github.com/me-mayank', 'https://codeforces.com/profile/me_mayank20']) {
+        expect(html).toContain('href="' + url + '" target="_blank" rel="noopener noreferrer"');
+    }
+    expect(html).toContain('Welcome, Player.');
+    expect(html).toContain('class="architect-support system-action" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer"');
+    expect(html).toContain('>Want more features?</a>');
+    expect(html).toContain('href="https://chromewebstore.google.com/detail/cf-hunter-system/gjaikjfoofcifpnmonagdcgfcecolkbo/reviews" target="_blank" rel="noopener noreferrer"');
+    expect(html).toContain('>Rate on Chrome Web Store</a>');
+    expect(html).not.toContain('SUPPORT DEVELOPMENT');
+    expect(html).not.toContain('Optional contribution via Razorpay');
+    expect(html.match(/<a class="system-action" href=/g)).toHaveLength(3);
+    const styles = note.panel.children[0].shadowRoot.innerHTML;
+    expect(styles).toContain('.system-action::before, .system-action::after');
+    expect(styles).toContain('clip-path:polygon(8px 0');
+    expect(styles).toContain('background-color:var(--sys-frame-dark)');
+    expect(styles).toContain('<button class="acknowledge system-action"');
+    expect(showArchitectNote()).toBe(note);
+    await acknowledge(note);
+    expect(note.panel.isConnected).toBe(false);
+    expect(isWindowVisible(xp.panel)).toBe(true);
+    const reopened = track(showArchitectNote());
+    expect(reopened).not.toBe(note);
+    expect(isWindowVisible(reopened.panel)).toBe(true);
+});
+
+test('first visible Codeforces page claims welcome and manual diamond event reopens after dismissal', async () => {
+    const events = {};
+    document.addEventListener = (name, fn) => { events[name] = fn; };
+    document.hidden = true;
+    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => true) } };
+    registerArchitectNote();
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    document.hidden = false;
+    await events.visibilitychange();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'CLAIM_ARCHITECT_WELCOME' });
+    expect(document.body.children).toHaveLength(1);
+    const note = track(showArchitectNote());
+    await acknowledge(note);
+    events['hunter-system-architect-note']();
+    const reopened = track(showArchitectNote());
+    expect(reopened).not.toBe(note);
+    await events.visibilitychange();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
+});
+
+
+test('reminder has voluntary contribution and rating buttons, normal Not Now dismissal, and a separate 30-day snooze', async () => {
+    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => true) } };
+    const reminder = track(showSupportReminder());
+    const html = reminder.content.innerHTML;
+    expect(html).toContain('>Want more features?</a>');
+    expect(html).toContain('>Rate on Chrome Web Store</a>');
+    expect(html).toContain("Don't show this for 30 days");
+    expect(reminder.panel.children[0].shadowRoot.innerHTML).toContain('>NOT NOW</button>');
+    expect(showSupportReminder()).toBe(reminder);
+    await reminder.content.querySelector('.reminder-snooze').onclick();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'SNOOZE_SUPPORT_REMINDER' });
+    expect(reminder.panel.isConnected).toBe(false);
+});
+
+test('snooze never claims it saved a preference when local storage fails, and preview does not modify real schedule', async () => {
+    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => false) } };
+    const reminder = track(showSupportReminder());
+    await reminder.content.querySelector('.reminder-snooze').onclick();
+    expect(reminder.panel.isConnected).toBe(true);
+    expect(reminder.content.querySelector('.reminder-snooze').disabled).toBe(false);
+    expect(reminder.content.querySelector('.reminder-status').textContent).toContain('Could not save');
+    await reminder.close();
+    chrome.runtime.sendMessage.mockClear();
+    const preview = track(showSupportReminder({ preview: true }));
+    await preview.content.querySelector('.reminder-snooze').onclick();
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    expect(preview.panel.isConnected).toBe(false);
+});
+
+test('the automatic reminder is checked only on a visible, focused quiet page with no open secondary projections', async () => {
+    const messages = jest.fn(async () => true);
+    globalThis.chrome = { runtime: { sendMessage: messages } };
+    globalThis.document.hasFocus = () => true;
+    globalThis.document.addEventListener = jest.fn();
+    globalThis.window.location = { href: 'https://codeforces.com/contest/123/problem/A' };
+    document.querySelectorAll = () => [];
+    document.querySelector = () => null;
+    registerSupportReminder({ mode: 'production', handle: 'hunter' });
+    await jest.advanceTimersByTimeAsync(1200);
+    expect(messages).not.toHaveBeenCalled();
+    globalThis.window.location.href = 'https://codeforces.com/profile/hunter';
+    const info = track(showSystemInfo('HUNTER LEVEL'));
+    registerSupportReminder({ mode: 'production', handle: 'hunter' });
+    await jest.advanceTimersByTimeAsync(1200);
+    expect(messages).not.toHaveBeenCalled();
+    await info.close();
+    const focus = window.addEventListener.mock.calls.find(([event]) => event === 'focus')[1];
+    await focus();
+    expect(messages).toHaveBeenCalledWith({ type: 'CLAIM_SUPPORT_REMINDER' });
+    track(showSupportReminder());
+    await focus();
+    expect(messages).toHaveBeenCalledTimes(1);
+});
+
+
+test('rated practice problems use their published DOM difficulty for both the reminder claim and snooze', async () => {
+    globalThis.window.location = { href: 'https://codeforces.com/contest/123/problem/A' };
+    globalThis.document.hasFocus = () => true;
+    globalThis.document.addEventListener = jest.fn();
+    document.querySelectorAll = () => [];
+    document.querySelector = selector => selector === 'span[title="Difficulty"]' ? { textContent: '*1600' } : null;
+    const messages = jest.fn(async () => true);
+    globalThis.chrome = { runtime: { sendMessage: messages } };
+    registerSupportReminder({ mode: 'production', handle: 'hunter' });
+    await jest.advanceTimersByTimeAsync(1200);
+    expect(messages).toHaveBeenCalledWith({ type: 'CLAIM_SUPPORT_REMINDER', problemRating: 1600 });
+    const reminder = track(showSupportReminder());
+    await reminder.content.querySelector('.reminder-snooze').onclick();
+    expect(messages).toHaveBeenCalledWith({ type: 'SNOOZE_SUPPORT_REMINDER', problemRating: 1600 });
+    expect(reminder.panel.isConnected).toBe(false);
 });

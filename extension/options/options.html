@@ -2,15 +2,12 @@
 <html>
 <head>
     <title>Hunter System Options</title>
+    <link rel="stylesheet" href="../assets/fonts/system.css">
     <style>
-        @font-face {
-            font-family: 'Share Tech Mono';
-            src: url('../assets/fonts/ShareTechMono.ttf') format('truetype');
-        }
         body {
             background-color: #050a14;
             color: #d8f0ff;
-            font-family: 'Share Tech Mono', monospace;
+            font-family: var(--sys-font-family);
             padding: 20px;
             width: 300px;
         }
@@ -57,6 +54,7 @@
         <button data-preview="xp">Preview XP notification</button>
         <button data-preview="level">Preview level up</button>
         <button data-preview="skills">Preview Skills Required</button>
+        <button data-preview="reminder">Preview SYSTEM upgrade reminder</button>
         <button data-preview="all">Summon all windows</button>
         <button data-preview="opening">Replay opening</button>
         <button data-preview="glitch">Test glitch</button>

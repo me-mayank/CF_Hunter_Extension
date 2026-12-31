@@ -9,7 +9,14 @@ export function saveHUDState(state) {
 export function loadHUDState() {
     try {
         const stored = sessionStorage.getItem(STATE_KEY);
-        return stored ? JSON.parse(stored) : null;
+        if (!stored) return null;
+        const parsed = JSON.parse(stored);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+        return {
+            collapsed: parsed.collapsed === true,
+            left: typeof parsed.left === 'string' ? parsed.left : null,
+            top: typeof parsed.top === 'string' ? parsed.top : null
+        };
     } catch(e) {
         return null;
     }

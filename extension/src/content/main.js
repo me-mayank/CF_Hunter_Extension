@@ -1,23 +1,26 @@
 import { startSubmissionTracker } from './submissionTracker.js';
 import { detectPage, PAGE_TYPES } from './pageDetector.js';
 import { initHUD } from './hud/hudRoot.js';
+import { initializeWorkspaceVisibility } from './hud/floatingWindow.js';
+import { initializeWorkspaceStorage } from '../storage/workspaceState.js';
 import { registerWorkspaceShortcut } from './hud/workspaceShortcut.js';
 import { HunterAnalysis } from './components/HunterAnalysis.js';
 import { MonsterAnalysis } from './components/MonsterAnalysis.js';
 import { GateAnalysis } from './components/GateAnalysis.js';
 import { SystemNotification } from './components/SystemNotification.js';
-import { scrapeProfile, scrapeLoggedInHandle } from './scrapers/profileScraper.js';
+import { scrapeProfile, scrapeLoggedInHandle, scrapeProfilePhotos } from './scrapers/profileScraper.js';
+import { resolveProfileIdentity } from './profileIdentity.js';
 import { scrapeProblem } from './scrapers/problemScraper.js';
 import { extractContestIdFromUrl, fetchContestInfo } from '../api/contestApiClient.js';
 import { getCachedProfile, setCachedProfile } from '../storage/profileCache.js';
 import { startRegistrationStream } from './sse/registrationStream.js';
-import { checkMilestones, registerProjectionPreviews } from './hud/systemWindows.js';
+import { checkMilestones, registerProjectionPreviews, registerArchitectNote, restoreSavedWindows, registerSupportReminder, registerDailyQuests } from './hud/systemWindows.js';
 import { analyzeMonster } from '../runtime/monsterAnalysis.js';
 import { analyzeGate } from '../runtime/gateAnalysis.js';
 import { evaluateHunterProfile, evaluateMonsterThreat } from '../runtime/systemAssessment.js';
 import { evaluateRelativeHunter } from '../runtime/hunterComparison.js';
 import { translateRank, formatNumber, translateTag } from '../shared/terminology.js';
-import { STAT_ICONS, getRecommendedStrategy, getMonsterName, getHunterRecommendation, HUNTER_CLASSES, HUNTER_TYPE_BY_SKILL, getSelfRecommendation } from '../shared/constants.js';
+import { STAT_ICONS, getRecommendedStrategy, getMonsterName, getHunterRecommendation, HUNTER_CLASSES, HUNTER_TYPE_BY_SKILL, getSelfRecommendation, getBackendMode } from '../shared/constants.js';
 import { countUp, typeText } from './hud/animations.js';
 import { runBootSequence } from './hud/bootSequence.js';
 import { initIdleGlitch } from './hud/idleGlitch.js';
@@ -26,24 +29,43 @@ export async function main() {
     console.log("Hunter System: Main module loaded.");
     const pageType = detectPage(window.location.href);
     
+    // Read only local browser state; no backend request is needed to revive
+    // the workspace. Scope snapshots to the signed-in hunter and engine mode.
+    let mode;
+    try { mode = await getBackendMode(); } catch {}
+    const handle = scrapeLoggedInHandle()?.toLowerCase() || 'guest';
+    initializeWorkspaceVisibility(initializeWorkspaceStorage(mode ? mode + '/' + handle : null));
     registerWorkspaceShortcut();
     registerProjectionPreviews();
-    startSubmissionTracker();
-    if (![PAGE_TYPES.PROFILE, PAGE_TYPES.PROBLEM, PAGE_TYPES.CONTEST].includes(pageType)) return;
 
-    // Initialize the HUD shell
-    const hud = initHUD(pageType);
-    if (!hud) return; // Already initialized
-    
-    // Start idle glitch monitoring on the container content only
+    // Construct the shell before any submission-monitoring or network work.
+    // A tracker failure must not disable the SYSTEM button or shortcut.
+    const supported = [PAGE_TYPES.PROFILE, PAGE_TYPES.PROBLEM, PAGE_TYPES.CONTEST].includes(pageType);
+    const hud = supported ? initHUD(pageType) : null;
+    restoreSavedWindows();
+    registerArchitectNote();
+    try { startSubmissionTracker(); }
+    catch (error) { console.warn('Hunter System: submission tracker unavailable', error); }
+    registerSupportReminder({ mode, handle });
+    try { registerDailyQuests({ mode, handle }); }
+    catch (error) { console.warn('Hunter System: daily quests unavailable', error); }
+    if (!hud) return;
+
     initIdleGlitch(hud.content);
-
-    if (pageType === PAGE_TYPES.PROFILE) {
-        await handleProfilePage(hud);
-    } else if (pageType === PAGE_TYPES.PROBLEM) {
-        await handleProblemPage(hud);
-    } else if (pageType === PAGE_TYPES.CONTEST) {
-        await handleContestPage(hud);
+    // Keep the header and controls accessible even if data collection is slow
+    // or fails before the analysis component has been mounted.
+    updateHUDContent(hud, 'Initializing SYSTEM...');
+    try {
+        if (pageType === PAGE_TYPES.PROFILE) {
+            await handleProfilePage(hud);
+        } else if (pageType === PAGE_TYPES.PROBLEM) {
+            await handleProblemPage(hud);
+        } else if (pageType === PAGE_TYPES.CONTEST) {
+            await handleContestPage(hud);
+        }
+    } catch (error) {
+        console.warn('Hunter System: analysis unavailable', error);
+        updateHUDContent(hud, 'SYSTEM temporarily unavailable. Reload this page to retry.');
     }
 }
 
@@ -99,6 +121,7 @@ async function handleProfilePage(hud) {
     
     // Fetch from background service worker to check status without triggering scan
     chrome.runtime.sendMessage({ type: 'GET_STATUS', handle }, async (statusResponse) => {
+        statusResponse ||= { ok: false, reason: 'UNREACHABLE' };
         if (!statusResponse.ok) {
             if (statusResponse.reason === 'PROCESSING') {
                 beginStreamingIntel(hud, handle, statusResponse.isColdStart, loggedInProfile);
@@ -122,6 +145,7 @@ async function handleProfilePage(hud) {
 
         // 200 OK (Status is READY) -> Now fetch actual profile
         chrome.runtime.sendMessage({ type: 'GET_HUNTER', handle }, async (response) => {
+            response ||= { ok: false, reason: 'UNREACHABLE' };
             if (response.ok) {
                 if (response.isColdStart) {
                     updateHUDContent(hud, `SYSTEM was sleeping. Waking up...`);
@@ -144,7 +168,7 @@ async function handleProfilePage(hud) {
 
 async function fetchContestsParticipated(handle) {
     try {
-        const res = await fetch(`https://codeforces.com/api/user.rating?handle=${handle}`);
+        const res = await fetch(`https://codeforces.com/api/user.rating?handle=${handle}`, { signal: AbortSignal.timeout(8000) });
         const data = await res.json();
         if (data && data.status === 'OK' && data.result) {
             return data.result.length;
@@ -275,35 +299,11 @@ function pollStatus(hud, handle, loggedInProfile) {
 
 async function renderProfile(hud, profile, viewerProfile = null) {
     const analysis = new HunterAnalysis();
+    
+    const identity = await resolveProfileIdentity(profile, scrapeProfilePhotos(profile.handle));
+    analysis.setProfiles(identity, viewerProfile);
     hud.content.innerHTML = '';
     hud.content.appendChild(analysis.element);
-    
-    // Fetch and assign display name/avatar
-    let avatarUrl = "https://cdn.codeforces.com/no-avatar.jpg";
-    let displayName = profile.handle;
-    try {
-        const res = await fetch(`https://codeforces.com/api/user.info?handles=${profile.handle}`);
-        const data = await res.json();
-        if (data.status === 'OK' && data.result.length > 0) {
-            const user = data.result[0];
-            avatarUrl = user.titlePhoto || user.avatar || avatarUrl;
-            if (avatarUrl.startsWith('//')) {
-                avatarUrl = 'https:' + avatarUrl;
-            }
-            if (user.firstName && user.lastName) {
-                displayName = `${user.firstName} ${user.lastName}`;
-            } else if (user.firstName) {
-                displayName = user.firstName;
-            } else if (user.lastName) {
-                displayName = user.lastName;
-            }
-        }
-    } catch(e) {}
-
-    profile.avatarUrl = avatarUrl;
-    profile.displayName = displayName;
-    
-    analysis.setProfiles(profile, viewerProfile);
 }
 
 async function handleProblemPage(hud) {

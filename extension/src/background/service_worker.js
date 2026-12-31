@@ -1,10 +1,20 @@
 import { getBackendMode } from '../shared/constants.js';
-import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission, syncSubmissionBatch, getDifficultyRewards, getRewardPreview } from '../api/hunterApiClient.js';
+import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission, syncSubmissionBatch, getDifficultyRewards, getRewardPreview, getDailyQuest } from '../api/hunterApiClient.js';
 
 import { setCachedProfile } from '../storage/profileCache.js';
+import { createArchitectOnboarding } from './architectOnboarding.js';
+import { createSupportReminder } from './supportReminder.js';
+import { isReminderPage } from '../shared/reminderPolicy.js';
 import { createSubmissionRegistry, createSharedStatusLookup, createSyncBatcher } from './submissionRegistry.js';
+import { createDailyQuestStore } from './dailyQuest.js';
 
 console.log("Hunter System: Service Worker loaded.");
+
+const architectOnboarding = createArchitectOnboarding(chrome.storage.local,
+    (name, fn) => navigator.locks.request(name, fn));
+const supportReminder = createSupportReminder(chrome.storage.local,
+    (name, fn) => navigator.locks.request(name, fn));
+let installInitialization = Promise.resolve();
 
 const registry = createSubmissionRegistry({
     storage: chrome.storage.local,
@@ -27,6 +37,11 @@ const sharedStatus = createSharedStatusLookup(async (handle, oldestId) => {
     return rows;
 });
 const batchSync = createSyncBatcher(syncSubmissionBatch, syncSubmission);
+const dailyQuests = createDailyQuestStore({
+    storage: chrome.storage.local,
+    withLock: (name, fn) => navigator.locks.request(name, fn),
+    requestQuest: getDailyQuest
+});
 const difficultyChecks = new Map();
 const profileRequests = new Map();
 async function trackerProfile(mode, handle) {
@@ -90,6 +105,9 @@ async function trackerRequest(request) {
     case 'TRACKER_PUBLISH': {
         const notice = await registry.publish(mode, handle, request.notice);
         if (notice) await notifyForeground(notice);
+        // Count independently of whether a replay produced a new registry
+        // entry. The bounded reminder store deduplicates the submission ID.
+        await supportReminder.noteVerifiedSolve(mode, request.notice).catch(() => {});
         return true;
     }
     case 'TRACKER_ACK': {
@@ -103,7 +121,13 @@ async function trackerRequest(request) {
 }
 
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(details => {
+    installInitialization = Promise.all([
+        architectOnboarding.install(details?.reason).catch(error => {
+            console.warn('Hunter System: architect onboarding initialization failed', error);
+        }),
+        supportReminder.initialize().catch(() => {})
+    ]);
     chrome.contextMenus.create({
         id: "scan_hunter",
         title: "Scan Target (Hunter System)",
@@ -163,6 +187,21 @@ async function openExtensionPopup(sender) {
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request.type === 'CLAIM_ARCHITECT_WELCOME') {
+        installInitialization.then(() => architectOnboarding.claim()).then(sendResponse, () => sendResponse(false));
+        return true;
+    }
+    if (request.type === 'CLAIM_SUPPORT_REMINDER' || request.type === 'SNOOZE_SUPPORT_REMINDER') {
+        const respond = async () => {
+            await installInitialization;
+            if (!isReminderPage(sender.url || sender.tab?.url, request.problemRating) || await getBackendMode() !== 'production') return false;
+            if (request.type === 'SNOOZE_SUPPORT_REMINDER') return supportReminder.snooze();
+            if (sender.tab?.active !== true) return false;
+            return supportReminder.claim();
+        };
+        respond().then(sendResponse, () => sendResponse(false));
+        return true;
+    }
     if (request.type?.startsWith('TRACKER_')) {
         trackerRequest(request).then(sendResponse, () => sendResponse(null));
         return true;
@@ -175,8 +214,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         getRewardPreview(request.handle, request.contest, request.index).then(sendResponse);
         return true;
     }
+    if (request.type === 'GET_DAILY_QUEST') {
+        const handle = String(request.handle || '').toLowerCase();
+        if (!/^[a-z0-9_.-]{1,24}$/.test(handle)) { sendResponse(null); return; }
+        getBackendMode().then(mode => request.mode === mode ? dailyQuests.get(mode, handle) : null).then(sendResponse, () => sendResponse(null));
+        return true;
+    }
     if (request.type === 'SYNC_SUBMISSION') {
-        getBackendMode().then(mode => batchSync(mode, request.handle, request.id)).then(sendResponse, () => sendResponse({ ok: false, reason: 'UNREACHABLE' }));
+        getBackendMode().then(async mode => {
+            const result = await batchSync(mode, request.handle, request.id);
+            // Reuse the existing authoritative receipt. No additional engine
+            // calls or reward mutations for daily quest completion.
+            if (result?.ok && request.questIntent) {
+                await dailyQuests.noteVerified(mode, request.handle, { ...request.questIntent, id: request.id }, result.data).catch(() => {});
+            }
+            return result;
+        }).then(sendResponse, () => sendResponse({ ok: false, reason: 'UNREACHABLE' }));
         return true;
     }
     if (request.type === 'GET_HUNTER') {
@@ -210,12 +263,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
 });
 
-chrome.commands.onCommand.addListener((command) => {
-    if (command === 'toggle_system') {
-        chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
-            if(tabs[0]) {
-                chrome.tabs.sendMessage(tabs[0].id, { type: 'TOGGLE_HUD' }).catch(() => {});
-            }
-        });
-    }
+chrome.commands.onCommand.addListener((command, tab) => {
+    if (command !== 'toggle_system') return;
+    // Capture the dispatch time before the asynchronous tab lookup, so the
+    // content-side de-duplication does not depend on message latency.
+    const at = Date.now();
+    const send = target => {
+        if (Number.isInteger(target?.id)) chrome.tabs.sendMessage(target.id, { type: 'TOGGLE_HUD', at }).catch(() => {});
+    };
+    if (Number.isInteger(tab?.id)) send(tab);
+    else chrome.tabs.query({ active: true, lastFocusedWindow: true }, tabs => send(tabs[0]));
 });

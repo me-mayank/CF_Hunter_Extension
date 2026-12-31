@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "CF Hunter System",
-  "version": "8.8.42",
+  "version": "8.10.2",
+  "version_name": "8.10.02",
   "description": "Codeforces Hunter System holographic overlay, Inspired by SYSTEM of Solo Levelling.",
   "permissions": ["storage", "contextMenus"],
   "host_permissions": [

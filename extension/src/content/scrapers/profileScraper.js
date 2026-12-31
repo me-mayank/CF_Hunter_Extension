@@ -27,3 +27,12 @@ export function scrapeLoggedInHandle() {
     }
     return null;
 }
+
+// Only scrape the viewed hunter's main profile photo, never the logged-in
+// user's sidebar photo (those can be different people).
+export function scrapeProfilePhotos(handle) {
+    if (!handle || scrapeProfile().handle?.toLowerCase() !== handle.toLowerCase()) return [];
+    return Array.from(document.querySelectorAll('.userbox .title-photo img, #pageContent .title-photo img'))
+        .flatMap(image => [image.currentSrc, image.getAttribute('src'), image.getAttribute('data-src')])
+        .filter(Boolean);
+}

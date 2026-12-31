@@ -11,9 +11,14 @@ function overlap(a, b) {
 }
 
 export function clampPosition(position, size, viewport) {
+    const clamp = (value, extent, dimension) => {
+        const max = Math.max(MARGIN, extent - dimension - MARGIN);
+        const start = Number.isFinite(value) ? value : (extent - dimension) / 2;
+        return Math.max(MARGIN, Math.min(max, start));
+    };
     return {
-        left: Math.max(MARGIN, Math.min(viewport.width - size.width - MARGIN, position.left)),
-        top: Math.max(MARGIN, Math.min(viewport.height - size.height - MARGIN, position.top))
+        left: clamp(position.left, viewport.width, size.width),
+        top: clamp(position.top, viewport.height, size.height)
     };
 }
 
