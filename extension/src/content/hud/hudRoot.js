@@ -3,6 +3,21 @@ import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { ensureSystemFont } from '../components/sharedStyles.js';
 
+// Codeforces themes, extensions and font scaling change the menu baseline.
+// Align only this badge, without rewriting the host menu's layout.
+export function alignSystemBadge(badge, reference) {
+    badge.style.top = '0px';
+    if (!reference) return;
+    const buttonRect = badge.getBoundingClientRect();
+    const nativeRect = reference.getBoundingClientRect();
+    if (!buttonRect.height || !nativeRect.height) return;
+    const offset = nativeRect.top + nativeRect.height / 2 - buttonRect.top - buttonRect.height / 2;
+    // Do not pull the button into a different row if a narrow menu wraps.
+    if (Math.abs(offset) < Math.max(buttonRect.height, nativeRect.height)) {
+        badge.style.top = offset + 'px';
+    }
+}
+
 export function initHUD(pageType) {
     if (document.getElementById('hunter-system-hud-root')) {
         return; // Already initialized
@@ -36,21 +51,19 @@ export function initHUD(pageType) {
             align-items: center;
             justify-content: center;
             box-shadow: 0 0 10px rgba(0, 153, 255, 0.15), inset 0 0 8px rgba(0, 153, 255, 0.1);
-            transition: all 0.2s ease;
-            margin: 0 0 0 6px;
+            transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+            margin: 0;
             line-height: normal;
             box-sizing: border-box;
-            top: -3px;
+            vertical-align: middle;
+            appearance: none;
             text-decoration: none;
-            animation: periodic-badge-glitch 3s infinite;
         }
         
         .system-online-badge:hover {
             background: rgba(0, 153, 255, 0.15);
             border-color: #0099ff;
             box-shadow: 0 0 15px rgba(0, 153, 255, 0.25), inset 0 0 12px rgba(0, 153, 255, 0.2);
-            transform: translateY(-1px);
-            animation: none; /* stop glitch on hover */
         }
         
         .system-online-badge > span {
@@ -58,7 +71,6 @@ export function initHUD(pageType) {
             z-index: 2;
             letter-spacing: 2px;
             text-shadow: 0 0 4px rgba(0, 153, 255, 0.4);
-            margin-bottom: -1px; /* Visual centering for this font */
             animation: periodic-text-glitch 3s infinite;
         }
 
@@ -66,11 +78,11 @@ export function initHUD(pageType) {
             animation: none;
         }
 
-        @keyframes periodic-badge-glitch {
-            0%, 93%, 100% { transform: translate(0); }
-            94% { transform: translate(-2px, 1px) skewX(2deg); }
-            96% { transform: translate(2px, -1px) skewX(-2deg); }
-            98% { transform: translate(-1px, 0) skewX(1deg); }
+        .hunter-system-nav-item {
+            display: inline-flex;
+            align-items: center;
+            vertical-align: middle;
+            line-height: normal;
         }
 
         @keyframes periodic-text-glitch {
@@ -137,10 +149,20 @@ export function initHUD(pageType) {
     const navBar = document.querySelector('.menu-list.main-menu-list');
     if (navBar) {
         const li = document.createElement('li');
-        // Let Codeforces style this as a normal nav item so it flows naturally
-        // Center the badge vertically (CF nav is ~40px tall, badge is 26px)
+        li.className = 'hunter-system-nav-item';
         li.appendChild(onlineBadge);
         navBar.appendChild(li);
+        const reference = navBar.querySelector('li > a');
+        const align = () => alignSystemBadge(onlineBadge, reference);
+        align();
+        window.addEventListener('resize', align);
+        if (typeof ResizeObserver !== 'undefined') {
+            const observer = new ResizeObserver(align);
+            observer.observe(navBar);
+            observer.observe(onlineBadge);
+            if (reference) observer.observe(reference);
+        }
+        document.fonts?.ready.then(align);
     } else {
         // Fallback if nav bar not found
         onlineBadge.style.position = 'fixed';

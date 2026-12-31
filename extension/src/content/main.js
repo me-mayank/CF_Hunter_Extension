@@ -6,7 +6,8 @@ import { HunterAnalysis } from './components/HunterAnalysis.js';
 import { MonsterAnalysis } from './components/MonsterAnalysis.js';
 import { GateAnalysis } from './components/GateAnalysis.js';
 import { SystemNotification } from './components/SystemNotification.js';
-import { scrapeProfile, scrapeLoggedInHandle } from './scrapers/profileScraper.js';
+import { scrapeProfile, scrapeLoggedInHandle, scrapeProfilePhotos } from './scrapers/profileScraper.js';
+import { resolveProfileIdentity } from './profileIdentity.js';
 import { scrapeProblem } from './scrapers/problemScraper.js';
 import { extractContestIdFromUrl, fetchContestInfo } from '../api/contestApiClient.js';
 import { getCachedProfile, setCachedProfile } from '../storage/profileCache.js';
@@ -287,32 +288,8 @@ function pollStatus(hud, handle, loggedInProfile) {
 async function renderProfile(hud, profile, viewerProfile = null) {
     const analysis = new HunterAnalysis();
     
-    // Fetch and assign display name/avatar
-    let avatarUrl = "https://cdn.codeforces.com/no-avatar.jpg";
-    let displayName = profile.handle;
-    try {
-        const res = await fetch(`https://codeforces.com/api/user.info?handles=${profile.handle}`, { signal: AbortSignal.timeout(6000) });
-        const data = await res.json();
-        if (data.status === 'OK' && data.result.length > 0) {
-            const user = data.result[0];
-            avatarUrl = user.titlePhoto || user.avatar || avatarUrl;
-            if (avatarUrl.startsWith('//')) {
-                avatarUrl = 'https:' + avatarUrl;
-            }
-            if (user.firstName && user.lastName) {
-                displayName = `${user.firstName} ${user.lastName}`;
-            } else if (user.firstName) {
-                displayName = user.firstName;
-            } else if (user.lastName) {
-                displayName = user.lastName;
-            }
-        }
-    } catch(e) {}
-
-    profile.avatarUrl = avatarUrl;
-    profile.displayName = displayName;
-    
-    analysis.setProfiles(profile, viewerProfile);
+    const identity = await resolveProfileIdentity(profile, scrapeProfilePhotos(profile.handle));
+    analysis.setProfiles(identity, viewerProfile);
     hud.content.innerHTML = '';
     hud.content.appendChild(analysis.element);
 }

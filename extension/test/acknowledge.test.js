@@ -226,7 +226,7 @@ test('Wrong Answer stays open through sync updates and does not return after ack
     expect(wa.panel.isConnected).toBe(false);
 });
 
-test('Architect note uses the shared wide frame, exact author and three safe external profile links; it reopens after acknowledgement', async () => {
+test('Architect note uses the shared wide frame, exact author, safe external profile links and optional support; it reopens after acknowledgement', async () => {
     const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 100 }));
     const note = track(showArchitectNote());
     const html = note.content.innerHTML;
@@ -236,6 +236,10 @@ test('Architect note uses the shared wide frame, exact author and three safe ext
     for (const url of ['https://www.linkedin.com/in/mayank-tripathi-ba4917327/', 'https://github.com/me-mayank', 'https://codeforces.com/profile/me_mayank20']) {
         expect(html).toContain('href="' + url + '" target="_blank" rel="noopener noreferrer"');
     }
+    expect(html).toContain('Welcome, Player.');
+    expect(html).toContain('class="architect-support" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer"');
+    expect(html).toContain('FUEL THE SYSTEM');
+    expect(html).toContain('Optional support via Razorpay');
     expect(showArchitectNote()).toBe(note);
     await acknowledge(note);
     expect(note.panel.isConnected).toBe(false);

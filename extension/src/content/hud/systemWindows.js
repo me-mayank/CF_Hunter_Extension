@@ -98,6 +98,23 @@ function makeWindow({ title, onClosed, info = false, wide = false }) {
             .architect-links a:hover, .architect-links a:focus-visible {
                 color: var(--sys-text); border-color: var(--sys-glow); outline: none; text-shadow: 0 0 8px var(--sys-glow);
             }
+            .architect-support {
+                display:flex; flex-direction:column; align-items:center; justify-content:center;
+                gap:3px; box-sizing:border-box; min-height:52px; margin-top:12px; padding:9px 12px;
+                border:1px solid var(--sys-glow); background:rgba(157,0,255,.13);
+                box-shadow:inset 0 0 12px var(--sys-glow-subtle);
+                color:var(--sys-text); text-decoration:none; text-align:center;
+                font:700 15px/1.4 var(--sys-font-secondary); letter-spacing:1px;
+                transition:background .15s, box-shadow .15s;
+            }
+            .architect-support span {
+                font:400 12px/1.4 var(--sys-font-secondary);
+                letter-spacing:0; color:var(--sys-text-label);
+            }
+            .architect-support:hover, .architect-support:focus-visible {
+                background:rgba(157,0,255,.23); box-shadow:inset 0 0 24px var(--sys-glow-subtle);
+                outline:1px solid var(--sys-text); outline-offset:2px;
+            }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
                 padding-top:12px; border-top:var(--sys-border-inner) solid var(--sys-frame-secondary);
@@ -333,6 +350,10 @@ export function showArchitectNote({ reveal = true } = {}) {
                     <a href="https://github.com/me-mayank" target="_blank" rel="noopener noreferrer">GitHub</a>
                     <a href="https://codeforces.com/profile/me_mayank20" target="_blank" rel="noopener noreferrer">Codeforces</a>
                 </div>
+                <a class="architect-support" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer">
+                    ◆ FUEL THE SYSTEM
+                    <span>Optional support via Razorpay</span>
+                </a>
             </div>
         </div>
     `, { wide: true, reveal });

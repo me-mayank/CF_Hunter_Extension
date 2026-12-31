@@ -4,7 +4,8 @@ import { translateRank, formatNumber, LABELS, getHunterSystemSentence } from '..
 
 import { SystemHeader } from './SystemHeader.js';
 import { renderManaGauge } from './ManaGauge.js';
-import { showSystemInfo } from '../hud/systemWindows.js';
+import { showSystemInfo, showArchitectNote } from '../hud/systemWindows.js';
+import { mountHunterAvatar } from '../profileIdentity.js';
 import { countUp } from '../hud/animations.js';
 import { startRegistrationStream } from '../sse/registrationStream.js';
 import { formatStage } from '../../shared/terminology.js';
@@ -58,12 +59,6 @@ export class HunterAnalysis {
         const profile = this._profile;
         const rankTier = translateRank(profile.hunterRank?.rating);
         
-        let avatarUrl = profile.titlePhoto || profile.avatar || "https://cdn.codeforces.com/no-avatar.jpg";
-        if (avatarUrl.startsWith('//')) {
-            avatarUrl = 'https:' + avatarUrl;
-        }
-        let displayName = profile.displayName || profile.handle;
-
         let dominantSkill = "Strength";
         let maxSkill = 0;
         if (profile.skillAffinities) {
@@ -97,18 +92,12 @@ export class HunterAnalysis {
         const viewerMana = isComparison ? (this._viewerProfile.manaPower || 0) : 0;
         const targetMana = profile.manaPower || 0;
         
-        if (profile.avatarUrl && profile.avatarUrl.startsWith('//')) {
-            avatarUrl = 'https:' + profile.avatarUrl;
-        } else if (profile.avatarUrl) {
-            avatarUrl = profile.avatarUrl;
-        }
-        
         // --- Shared Header ---
         const headerHtml = `
             <div class="anim-seq delay-2" style="display: flex; gap: 12px; align-items: center; margin-bottom: 16px; justify-content: center;">
-                <img class="avatar" src="${avatarUrl}" alt="${profile.handle}" onerror="this.onerror=null; this.src='data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 72 72%22><rect width=%2272%22 height=%2272%22 fill=%22%230f172a%22/><path d=%22M36 20C29.373 20 24 25.373 24 32C24 38.627 29.373 44 36 44C42.627 44 48 38.627 48 32C48 25.373 42.627 20 36 20ZM36 48C24.954 48 16 56.954 16 68H56C56 56.954 47.046 48 36 48Z%22 fill=%22%23334155%22/></svg>';">
+                <img class="avatar" alt="">
                 <div style="display: flex; flex-direction: column;">
-                    <div class="hunter-name" style="color: #F8FAFC; font-size: 24px; text-shadow: 0 0 10px rgba(248, 250, 252, 0.4); font-weight: bold;">${(profile.displayName || profile.handle).toUpperCase()}</div>
+                    <div class="hunter-name" style="color: #F8FAFC; font-size: 24px; text-shadow: 0 0 10px rgba(248, 250, 252, 0.4); font-weight: bold;"></div>
                     <div class="hunter-sub" style="display: flex; align-items: center; gap: 6px; color:${rankTier.color}; margin-top: 4px; font-size: 16px; font-family: var(--sys-font-secondary); letter-spacing: 1px;">[${rankTier.label.toUpperCase()}] <span class="sys-info-btn" data-info="rank" style="cursor: pointer; color: #1EDBFF; font-size: 10px; border: 1px solid #1EDBFF; padding: 0 4px; border-radius: 2px; user-select: none; text-transform: lowercase;">i</span></div>
                     <div class="hunter-sub" style="display: flex; align-items: center; gap: 6px; color:${primaryColor}; margin-top: 4px; font-size: 16px; font-family: var(--sys-font-secondary); letter-spacing: 1px;">${hunterClassLabel.toUpperCase()} <span class="sys-info-btn" data-info="type" style="cursor: pointer; color: ${primaryColor}; font-size: 10px; border: 1px solid ${primaryColor}; padding: 0 4px; border-radius: 2px; user-select: none; text-transform: lowercase;">i</span></div>
                     <div style="margin-top: 8px;">
@@ -116,7 +105,7 @@ export class HunterAnalysis {
                             <button id="btn-reanalyze" class="sys-info-btn" style="cursor: pointer; color: #1EDBFF; font-size: 10px; border: 1px solid #1EDBFF; padding: 4px 8px; border-radius: 2px; font-family: var(--sys-font-secondary); background: transparent; letter-spacing: 1px; text-transform: uppercase; transition: all 0.2s ease;">
                                 ◆ RE-ANALYZE
                             </button>
-                            <button id="btn-support" class="sys-info-btn" title="Donate Mana (Support System Architect)" style="cursor: pointer; color: #1EDBFF; border: 1px solid #1EDBFF; padding: 4px; border-radius: 2px; background: transparent; transition: all 0.2s ease; display: flex; align-items: center; justify-content: center; height: 23px; width: 23px; box-sizing: border-box;">
+                            <button id="btn-support" class="sys-info-btn" type="button" title="From the Architect" aria-label="Open From the Architect" style="cursor: pointer; color: #1EDBFF; border: 1px solid #1EDBFF; padding: 4px; border-radius: 2px; background: transparent; transition: all 0.2s ease; display: flex; align-items: center; justify-content: center; height: 23px; width: 23px; box-sizing: border-box;">
                                 <svg viewBox="0 0 24 24" fill="none" style="width: 14px; height: 14px; filter: drop-shadow(0 0 2px var(--sys-glow));" xmlns="http://www.w3.org/2000/svg">
                                     <path d="M12 2L4 10l8 12 8-12-8-8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                                     <path d="M4 10h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -235,6 +224,9 @@ export class HunterAnalysis {
                 .avatar {
                     width: 72px;
                     height: 72px;
+                    object-fit: cover;
+                    flex-shrink: 0;
+                    background: #0f172a;
                     border-radius: 4px;
                     border: 2px solid var(--sys-frame-primary);
                     box-shadow: 0 0 15px var(--sys-glow-subtle);
@@ -288,6 +280,9 @@ export class HunterAnalysis {
             </div>
         `;
         
+        mountHunterAvatar(this.shadowRoot.querySelector('.avatar'), profile);
+        this.shadowRoot.querySelector('.hunter-name').textContent = (profile.displayName || profile.handle || 'Hunter').toUpperCase();
+
         const header = new SystemHeader('HUNTER ANALYSIS');
         this.shadowRoot.getElementById('header-container').appendChild(header.element);
 
@@ -403,12 +398,12 @@ export class HunterAnalysis {
             });
         }
 
-        // Setup Support Button
+        // Both diamonds open the Architect note. Support is an explicit optional action there.
         const supportBtn = this.shadowRoot.getElementById('btn-support');
         if (supportBtn) {
             supportBtn.addEventListener('click', (e) => {
                 e.stopPropagation();
-                window.open('https://rzp.io/rzp/SupportCFHunterSystemExtension', '_blank');
+                showArchitectNote();
             });
         }
     }

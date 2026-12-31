@@ -16,6 +16,7 @@ class Element {
     setAttribute(key, value) { this.attributes[key] = value; }
     attachShadow() { return this.shadowRoot = new Element('shadow'); }
     addEventListener() {}
+    querySelector() { return null; }
     getClientRects() { return [{}]; }
     getBoundingClientRect() {
         return { left: parseFloat(this.style.left) || 0, top: parseFloat(this.style.top) || 0, width: 600, height: 400 };
@@ -29,7 +30,7 @@ jest.unstable_mockModule('../src/content/components/SystemFrame.js', () => ({
     }
 }));
 jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({ ensureSystemFont: jest.fn() }));
-const { initHUD } = await import('../src/content/hud/hudRoot.js');
+const { initHUD, alignSystemBadge } = await import('../src/content/hud/hudRoot.js');
 
 test('saved collapsed main HUD can be opened by either SYSTEM button or browser shortcut', async () => {
     const nav = new Element('nav');
@@ -54,6 +55,7 @@ test('saved collapsed main HUD can be opened by either SYSTEM button or browser 
         const badge = nav.children[0].children[0];
         const click = { preventDefault: jest.fn(), stopPropagation: jest.fn() };
         expect(badge.tag).toBe('button');
+        expect(nav.children[0].className).toBe('hunter-system-nav-item');
         expect(isWindowVisible(hud.container)).toBe(false);
         expect(hud.container.style.left).not.toBe('broken');
         badge.onclick(click);
@@ -82,4 +84,19 @@ test('malformed or non-object stored window state does not break main HUD initia
     }
     globalThis.sessionStorage = { getItem: () => '{"collapsed":"false","left":42,"top":null}' };
     expect(loadHUDState()).toEqual({ collapsed: false, left: null, top: null });
+});
+
+test('SYSTEM badge centers against native nav text at different font scales without pulling wrapped rows together', () => {
+    const badge = { style: {}, getBoundingClientRect: () => ({ top: 139 + (parseFloat(badge.style.top) || 0), height: 26 }) };
+    const reference = { getBoundingClientRect: () => ({ top: 135, height: 20 }) };
+    alignSystemBadge(badge, reference);
+    expect(badge.style.top).toBe('-7px');
+    alignSystemBadge(badge, reference);
+    expect(badge.style.top).toBe('-7px');
+    reference.getBoundingClientRect = () => ({ top: 145, height: 30 });
+    alignSystemBadge(badge, reference);
+    expect(badge.style.top).toBe('8px');
+    reference.getBoundingClientRect = () => ({ top: 95, height: 20 });
+    alignSystemBadge(badge, reference);
+    expect(badge.style.top).toBe('0px');
 });
