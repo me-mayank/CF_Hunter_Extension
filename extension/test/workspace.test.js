@@ -2,39 +2,42 @@ import { jest } from '@jest/globals';
 import { PROJECTION_OPEN_MS, PROJECTION_CLOSE_MS } from '../src/content/hud/projectionMotion.js';
 import {
     registerWindow, unregisterWindow, toggleWorkspace, toggleMainWindow, restoreWorkspace, setWindowOpen,
-    isWorkspaceHidden, isWindowOpen, isWindowVisible, bringForward
+    isWorkspaceHidden, isWindowOpen, isWindowVisible, bringForward, recoverProjections, replayWindow, PROJECTION_SETTLE_GRACE_MS
 } from '../src/content/hud/floatingWindow.js';
 import { createWorkspaceShortcutHandler, isWorkspaceShortcut, isQuestShortcut } from '../src/content/hud/workspaceShortcut.js';
 
 let registered = [];
+const events = new Map();
+const settle = async promise => {
+    await jest.advanceTimersByTimeAsync(PROJECTION_OPEN_MS + PROJECTION_SETTLE_GRACE_MS);
+    return promise;
+};
 beforeEach(() => {
+    jest.useFakeTimers();
+    globalThis.document = { hidden: false, addEventListener: (name, fn) => events.set(name, fn) };
     globalThis.matchMedia = () => ({ matches: false });
     globalThis.innerWidth = 1440;
     globalThis.innerHeight = 900;
-    globalThis.window = { addEventListener: jest.fn() };
+    globalThis.window = { addEventListener: (name, fn) => events.set(name, fn) };
 });
 afterEach(async () => {
     for (const panel of registered) unregisterWindow(panel);
     registered = [];
     await restoreWorkspace();
+    jest.useRealTimers();
 });
 
-function mockPanel({ left = 100, top = 100, width = 300, height = 200, defer = false } = {}) {
+function mockPanel({ left = 100, top = 100, width = 300, height = 200 } = {}) {
     const panel = {
         style: { left: left + 'px', top: top + 'px' },
         isConnected: true,
-        classList: { add: jest.fn(), remove: jest.fn() },
+        classes: new Set(),
+        classList: { add: (...names) => names.forEach(name => panel.classes.add(name)),
+            remove: (...names) => names.forEach(name => panel.classes.delete(name)) },
         setAttribute: jest.fn(),
         getClientRects: () => [{}],
         getBoundingClientRect: () => ({ left: parseFloat(panel.style.left), top: parseFloat(panel.style.top), width, height }),
-        animations: [],
-        animate: jest.fn((frames, timing) => {
-            let finish, cancel;
-            const finished = defer ? new Promise((resolve, reject) => { finish = resolve; cancel = reject; }) : Promise.resolve();
-            const animation = { finished, finish: () => finish?.(), cancel: () => cancel?.(new Error('Cancelled')), frames, timing };
-            panel.animations.push(animation);
-            return animation;
-        })
+        animate: jest.fn(() => { throw new Error('Unexpected dependency on Web Animations API'); })
     };
     registered.push(panel);
     return panel;
@@ -46,9 +49,9 @@ test('workspace toggle animates every open projection and restores position, sta
     const info = mockPanel();
     const onMainOpenChange = jest.fn();
     const visibility = jest.fn();
-    await registerWindow(main, { main: true, positioned: true, onOpenChange: onMainOpenChange });
-    await registerWindow(xp, { onVisibilityChange: visibility });
-    await registerWindow(info);
+    await settle(registerWindow(main, { main: true, positioned: true, onOpenChange: onMainOpenChange }));
+    await settle(registerWindow(xp, { onVisibilityChange: visibility }));
+    await settle(registerWindow(info));
     bringForward(info);
     const panels = [main, xp, info];
     const positions = panels.map(({ style }) => [style.left, style.top, style.zIndex]);
@@ -57,20 +60,22 @@ test('workspace toggle animates every open projection and restores position, sta
     expect(isWorkspaceHidden()).toBe(true);
     // Each window immediately starts its own closing effect; no DOM teardown.
     for (const panel of panels) {
-        expect(panel.animations.at(-1).timing.duration).toBe(PROJECTION_CLOSE_MS);
+        expect([...panel.classes]).toEqual(['projection-closing']);
         expect(panel.style.visibility).toBe('visible');
         expect(panel.inert).toBe(true);
         expect(isWindowOpen(panel)).toBe(true);
     }
-    await hidden;
+    await settle(hidden);
     expect(panels.every(panel => panel.style.visibility === 'hidden')).toBe(true);
     expect(onMainOpenChange).not.toHaveBeenCalled();
 
-    await toggleWorkspace();
+    const shown = toggleWorkspace();
+    for (const panel of panels) expect([...panel.classes]).toEqual(['projection-opening']);
+    await settle(shown);
     expect(isWorkspaceHidden()).toBe(false);
     expect(panels.every(panel => isWindowVisible(panel) && !panel.inert)).toBe(true);
     expect(panels.map(({ style }) => [style.left, style.top, style.zIndex])).toEqual(positions);
-    for (const panel of panels) expect(panel.animations.at(-1).timing.duration).toBe(PROJECTION_OPEN_MS);
+    for (const panel of panels) expect(panel.classes.size).toBe(0);
     expect(visibility.mock.calls).toEqual([[true], [false], [true]]);
     expect(onMainOpenChange).not.toHaveBeenCalled();
 });
@@ -79,19 +84,19 @@ test('a dismissed main HUD can be summoned while other projections remain open',
     const main = mockPanel();
     const xp = mockPanel();
     const onOpenChange = jest.fn();
-    await registerWindow(main, { main: true, positioned: true, open: false, onOpenChange });
-    await registerWindow(xp);
+    await settle(registerWindow(main, { main: true, positioned: true, open: false, onOpenChange }));
+    await settle(registerWindow(xp));
     // First shortcut summons the main; subsequent shortcuts still hide and
     // restore the entire workspace. Independent acknowledged windows stay shut.
-    await toggleWorkspace();
+    await settle(toggleWorkspace());
     expect(isWindowVisible(xp)).toBe(true);
     expect(isWindowVisible(main)).toBe(true);
     expect(onOpenChange).toHaveBeenCalledWith(true);
-    await setWindowOpen(xp, false);
+    await settle(setWindowOpen(xp, false));
     unregisterWindow(xp);
-    await toggleWorkspace();
+    await settle(toggleWorkspace());
     expect(isWindowVisible(main)).toBe(false);
-    await toggleWorkspace();
+    await settle(toggleWorkspace());
     expect(isWindowVisible(main)).toBe(true);
     expect(isWindowVisible(xp)).toBe(false);
 });
@@ -99,86 +104,183 @@ test('a dismissed main HUD can be summoned while other projections remain open',
 test('SYSTEM badge restores a hidden main and brings a covered main to the front before toggling it closed', async () => {
     const main = mockPanel({ left: 100, top: 100 });
     const info = mockPanel({ left: 110, top: 110 });
-    await registerWindow(main, { main: true, positioned: true });
-    await registerWindow(info, { positioned: true });
+    await settle(registerWindow(main, { main: true, positioned: true }));
+    await settle(registerWindow(info, { positioned: true }));
     bringForward(main);
     bringForward(info);
-    await toggleMainWindow(main);
+    await settle(toggleMainWindow(main));
     expect(isWindowVisible(main)).toBe(true);
     expect(Number(main.style.zIndex)).toBeGreaterThan(Number(info.style.zIndex));
-    await toggleMainWindow(main);
+    await settle(toggleMainWindow(main));
     expect(isWindowVisible(main)).toBe(false);
     expect(isWindowVisible(info)).toBe(true);
-    await toggleMainWindow(main);
+    await settle(toggleMainWindow(main));
     expect(isWindowVisible(main)).toBe(true);
-    await toggleWorkspace();
+    await settle(toggleWorkspace());
     expect(isWorkspaceHidden()).toBe(true);
-    await toggleMainWindow(main);
+    await settle(toggleMainWindow(main));
     expect(isWindowVisible(main)).toBe(true);
     expect(isWindowVisible(info)).toBe(true);
 });
 
-test('animation factory failure cannot prevent opening and closing the SYSTEM', async () => {
+test('animation API unavailable cannot prevent opening or closing the SYSTEM', async () => {
     const main = mockPanel();
-    main.animate.mockImplementation(() => { throw new Error('Animation unavailable'); });
-    await registerWindow(main, { main: true, positioned: true });
+    await settle(registerWindow(main, { main: true, positioned: true }));
     expect(main.style.visibility).toBe('visible');
-    await toggleWorkspace();
+    await settle(toggleWorkspace());
     expect(main.style.visibility).toBe('hidden');
-    await toggleMainWindow(main);
+    await settle(toggleMainWindow(main));
     expect(main.style.visibility).toBe('visible');
     expect(main.inert).toBe(false);
+    expect(main.animate).not.toHaveBeenCalled();
 });
 
-test('stalled animation has a bounded fallback and late completion cannot hide a reopened panel', async () => {
-    jest.useFakeTimers();
-    try {
-        const main = mockPanel({ defer: true });
-        const opening = registerWindow(main, { main: true, positioned: true });
-        await jest.advanceTimersByTimeAsync(PROJECTION_OPEN_MS + 250);
-        await opening;
-        expect(main.style.visibility).toBe('visible');
-        const closing = toggleWorkspace();
-        const stale = main.animations.at(-1);
-        const reopening = toggleMainWindow(main);
-        main.animations.at(-1).finish();
-        stale.finish();
-        await Promise.all([closing, reopening]);
-        expect(main.style.visibility).toBe('visible');
-        expect(main.inert).toBe(false);
-        expect(jest.getTimerCount()).toBe(0);
-    } finally { jest.useRealTimers(); }
+test('no animationend or finished event is required for a complete projection', async () => {
+    const main = mockPanel();
+    const opening = registerWindow(main, { main: true, positioned: true });
+    expect([...main.classes]).toEqual(['projection-opening']);
+    await settle(opening);
+    expect(main.classes.size).toBe(0);
+    expect(main.style.visibility).toBe('visible');
+    expect(jest.getTimerCount()).toBe(0);
+});
+
+test('returning from a suspended tab repairs stale masks even before a delayed timer can run', async () => {
+    const main = mockPanel();
+    const xp = mockPanel();
+    const open = Promise.all([registerWindow(main, { main: true }), registerWindow(xp)]);
+    // Set wall clock without firing timers, simulating a suspended event loop.
+    jest.setSystemTime(Date.now() + 60000);
+    events.get('focus')({ type: 'focus' });
+    await open;
+    for (const panel of [main, xp]) {
+        expect(panel.classes.size).toBe(0);
+        expect(panel.style.visibility).toBe('visible');
+        expect(panel.inert).toBe(false);
+    }
+    expect(jest.getTimerCount()).toBe(0);
+    const closing = toggleWorkspace();
+    document.hidden = true;
+    events.get('visibilitychange')({ type: 'visibilitychange' });
+    await closing;
+    expect(main.style.visibility).toBe('hidden');
+    expect(xp.style.visibility).toBe('hidden');
+    document.hidden = false;
+    const restoring = toggleWorkspace();
+    events.get('pageshow')({ type: 'pageshow' });
+    await restoring;
+    expect(main.style.visibility).toBe('visible');
+    expect(xp.style.visibility).toBe('visible');
+    expect(jest.getTimerCount()).toBe(0);
+});
+
+test('an expired mask is repaired by a repeated open operation, even without a lifecycle event', async () => {
+    const main = mockPanel();
+    const first = registerWindow(main, { main: true });
+    jest.setSystemTime(Date.now() + 60000);
+    await setWindowOpen(main, true);
+    await first;
+    expect(main.classes.size).toBe(0);
+    expect(main.style.visibility).toBe('visible');
+    expect(main.setAttribute).toHaveBeenLastCalledWith('aria-hidden', 'false');
+    expect(jest.getTimerCount()).toBe(0);
+});
+
+test.each(['SYSTEM button', 'workspace shortcut'])('retrying an overdue opening via %s repairs it instead of closing it', async source => {
+    const main = mockPanel();
+    const opening = registerWindow(main, { main: true });
+    jest.setSystemTime(Date.now() + 60000);
+    const toggle = () => source === 'SYSTEM button' ? toggleMainWindow(main) : toggleWorkspace();
+    await toggle();
+    await opening;
+    expect(main.classes.size).toBe(0);
+    expect(main.style.visibility).toBe('visible');
+    expect(main.inert).toBe(false);
+    expect(isWindowVisible(main)).toBe(true);
+    // It is now fully open; a deliberate subsequent press closes normally.
+    await settle(toggle());
+    expect(main.style.visibility).toBe('hidden');
+    expect(jest.getTimerCount()).toBe(0);
 });
 
 test('notifications arriving while hidden wait for the workspace to be restored', async () => {
     const main = mockPanel();
-    await registerWindow(main, { main: true, positioned: true });
-    await toggleWorkspace();
+    await settle(registerWindow(main, { main: true, positioned: true }));
+    await settle(toggleWorkspace());
     const xp = mockPanel();
     const visibility = jest.fn();
-    await registerWindow(xp, { onVisibilityChange: visibility });
+    await settle(registerWindow(xp, { onVisibilityChange: visibility }));
     expect(isWindowOpen(xp)).toBe(true);
     expect(xp.style.visibility).toBe('hidden');
     expect(xp.animate).not.toHaveBeenCalled();
     expect(visibility).not.toHaveBeenCalled();
-    await toggleWorkspace();
+    await settle(toggleWorkspace());
     expect(xp.style.visibility).toBe('visible');
     expect(visibility).toHaveBeenCalledWith(true);
-    expect(xp.animations.at(-1).timing.duration).toBe(PROJECTION_OPEN_MS);
+    expect(xp.classes.size).toBe(0);
 });
 
-test('a rapid second shortcut cancels closing without a stale completion hiding the restored window', async () => {
-    const main = mockPanel({ defer: true });
-    const first = registerWindow(main, { main: true, positioned: true });
-    main.animations[0].finish();
-    await first;
+test('a rapid second shortcut supersedes a closing transition without a stale completion hiding the restored window', async () => {
+    const main = mockPanel();
+    await settle(registerWindow(main, { main: true, positioned: true }));
     const closing = toggleWorkspace();
+    expect([...main.classes]).toEqual(['projection-closing']);
     const reopening = toggleWorkspace();
-    main.animations.at(-1).finish();
     await Promise.all([closing, reopening]);
+    expect(main.classes.size).toBe(0);
     expect(main.style.visibility).toBe('visible');
     expect(main.inert).toBe(false);
     expect(isWindowVisible(main)).toBe(true);
+    await jest.advanceTimersByTimeAsync(3000);
+    expect(main.style.visibility).toBe('visible');
+    expect(jest.getTimerCount()).toBe(0);
+});
+
+test('rapid interleaved workspace shortcuts and independent window toggles leave every pane in its latest requested state', async () => {
+    const main = mockPanel();
+    const quest = mockPanel();
+    const xp = mockPanel();
+    await settle(Promise.all([registerWindow(main, { main: true }), registerWindow(quest), registerWindow(xp)]));
+    const pending = [];
+    for (let i = 0; i < 80; i++) {
+        pending.push(toggleWorkspace());
+        pending.push(setWindowOpen(quest, i % 2 === 0));
+        pending.push(toggleMainWindow(main));
+        await jest.advanceTimersByTimeAsync(13);
+    }
+    pending.push(restoreWorkspace(), setWindowOpen(main, true), setWindowOpen(quest, true));
+    await settle(Promise.all(pending));
+    for (const panel of [main, quest, xp]) {
+        expect(panel.classes.size).toBe(0);
+        expect(panel.style.visibility).toBe('visible');
+        expect(panel.inert).toBe(false);
+        expect(isWindowVisible(panel)).toBe(true);
+    }
+    expect(jest.getTimerCount()).toBe(0);
+});
+
+test('replay, close and unregister cannot allow stale animation cleanup to affect a removed window', async () => {
+    const info = mockPanel();
+    await settle(registerWindow(info));
+    const replay = replayWindow(info);
+    const close = setWindowOpen(info, false);
+    unregisterWindow(info);
+    await settle(Promise.all([replay, close]));
+    expect(info.classes.size).toBe(0);
+    expect(isWindowVisible(info)).toBe(false);
+    expect(info.style.visibility).toBe('hidden');
+    expect(jest.getTimerCount()).toBe(0);
+});
+
+test('a hidden document never starts an animation that could be left pending', async () => {
+    document.hidden = true;
+    const panel = mockPanel();
+    await registerWindow(panel);
+    expect(panel.classes.size).toBe(0);
+    expect(jest.getTimerCount()).toBe(0);
+    document.hidden = false;
+    recoverProjections({ type: 'visibilitychange' });
+    expect(panel.style.visibility).toBe('visible');
 });
 
 test('physical Option+S/Alt+S is recognized even when macOS emits a special character', () => {

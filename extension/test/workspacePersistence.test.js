@@ -10,7 +10,11 @@ class Element {
         this.events = {};
         this.attributes = {};
         this.isConnected = true;
-        this.classList = { add: jest.fn(), remove: jest.fn() };
+        this.classes = new Set();
+        this.classList = {
+            add: jest.fn((...names) => names.forEach(name => this.classes.add(name))),
+            remove: jest.fn((...names) => names.forEach(name => this.classes.delete(name)))
+        };
     }
     appendChild(child) { this.children.push(child); }
     replaceChildren() { this.children = []; }
@@ -62,12 +66,12 @@ jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({
 
 let values;
 beforeEach(() => { values = new Map(); });
-async function boot(scope = 'production/hunter', { main = true, pageType = 'PROFILE', url = 'https://codeforces.com/profile/hunter', withNav = false, width = 1440, height = 900 } = {}) {
+async function boot(scope = 'production/hunter', { main = true, pageType = 'PROFILE', url = 'https://codeforces.com/profile/hunter', withNav = false, reducedMotion = true, width = 1440, height = 900 } = {}) {
     jest.resetModules();
     globalThis.innerWidth = width;
     globalThis.innerHeight = height;
     globalThis.window = { innerWidth, innerHeight, location: { href: url }, addEventListener: jest.fn() };
-    globalThis.matchMedia = () => ({ matches: true });
+    globalThis.matchMedia = () => ({ matches: reducedMotion });
     globalThis.sessionStorage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
     const events = {};
     const nav = withNav ? new Element('ul') : null;
@@ -467,4 +471,65 @@ test('guest analysis does not get a quest segment or a quest module', async () =
     projections.registerDailyQuests({ mode: 'production', handle: 'guest', analysisEntry: hud.questEntry });
     expect(nav.children[0].children[0].children).toHaveLength(1);
     expect(hud.questEntry.element.hidden).toBe(true);
+});
+
+test('actual SYSTEM/QUEST launchers, shortcuts and XP/Architect windows recover together after an interrupted reveal', async () => {
+    jest.useFakeTimers();
+    try {
+        const { hud, projections, floating, nav, events } = await boot('production/hunter', { withNav: true, reducedMotion: false });
+        const { dailyQuestKey, localQuestDate } = await import('../src/storage/dailyQuest.js');
+        const { registerWorkspaceShortcut } = await import('../src/content/hud/workspaceShortcut.js');
+        const key = dailyQuestKey('production', 'hunter');
+        const stored = { date: localQuestDate(), quest: { date: localQuestDate(), problems: [
+            { contestId: 123, index: 'A', name: 'Training', rating: 1100 }
+        ] } };
+        const commands = [];
+        globalThis.chrome = {
+            storage: { local: { get: async () => ({ [key]: stored }) }, onChanged: { addListener: jest.fn() } },
+            runtime: { sendMessage: jest.fn(), onMessage: { addListener: fn => commands.push(fn) } }
+        };
+        registerWorkspaceShortcut();
+        projections.registerDailyQuests({ mode: 'production', handle: 'hunter', analysisEntry: hud.questEntry });
+        const [system, quest] = nav.children[0].children[0].children;
+        const note = projections.showArchitectNote();
+        const xp = projections.showSystemWindow('MONSTER DEFEATED', 'Confirmed XP', { xp: 30 });
+        quest.onclick();
+        const questPanel = document.body.children.find(node => node !== xp.panel && node !== note.panel && node.className === 'hunter-system-window');
+        const panels = [hud.container, questPanel, note.panel, xp.panel];
+        expect(panels.every(panel => panel.classes.has('projection-opening'))).toBe(true);
+        const press = code => events.keydown.forEach(fn => fn({ altKey: true, code, preventDefault: jest.fn() }));
+        await jest.advanceTimersByTimeAsync(100);
+        press('KeyS');
+        expect(panels.every(panel => panel.style.visibility === 'hidden' && panel.inert)).toBe(true);
+        press('KeyS');
+        expect(panels.every(panel => panel.classes.has('projection-opening'))).toBe(true);
+        // Tab lifecycle resumes while every projection is mid-reveal.
+        events.visibilitychange.forEach(fn => fn({ type: 'visibilitychange' }));
+        expect(panels.every(panel => !panel.classes.has('projection-opening') && !panel.classes.has('projection-closing') && panel.style.visibility === 'visible' && !panel.inert)).toBe(true);
+        await jest.advanceTimersByTimeAsync(400);
+        press('KeyQ');
+        expect(questPanel.classes.has('projection-closing')).toBe(true);
+        commands.forEach(fn => fn({ type: 'TOGGLE_QUEST', at: Date.now() }));
+        expect(floating.isWindowVisible(questPanel)).toBe(false);
+        quest.onclick();
+        expect(questPanel.classes.size).toBe(0);
+        expect(questPanel.style.visibility).toBe('visible');
+        expect(quest.attributes['aria-expanded']).toBe('true');
+        expect(system.attributes['aria-expanded']).toBe('true');
+        // A second quest-button press after the animation deadline, but
+        // before its suspended timer runs, repairs rather than dismisses.
+        const closing = quest.onclick();
+        await jest.advanceTimersByTimeAsync(600);
+        await closing;
+        quest.onclick();
+        expect(questPanel.classes.has('projection-opening')).toBe(true);
+        jest.setSystemTime(Date.now() + 60000);
+        quest.onclick();
+        expect(questPanel.classes.has('projection-opening')).toBe(false);
+        expect(quest.attributes['aria-expanded']).toBe('true');
+        expect(questPanel.style.visibility).toBe('visible');
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(panels.every(panel => !panel.classes.has('projection-opening') && !panel.classes.has('projection-closing') && panel.style.visibility === 'visible' && !panel.inert)).toBe(true);
+        expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    } finally { jest.useRealTimers(); }
 });

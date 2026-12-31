@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 import { PROJECTION_CLOSE_MS } from '../src/content/hud/projectionMotion.js';
-import { toggleWorkspace, restoreWorkspace, isWindowVisible, unregisterWindow } from '../src/content/hud/floatingWindow.js';
+import { toggleWorkspace, restoreWorkspace, isWindowVisible, unregisterWindow, PROJECTION_SETTLE_GRACE_MS } from '../src/content/hud/floatingWindow.js';
 
 // These tests exercise the actual notification UI wiring and lifetime without
 // needing a Chromium extension context. Only the decorative frame/header DOM
@@ -65,7 +65,7 @@ beforeEach(() => {
     globalThis.innerWidth = 1440;
     globalThis.innerHeight = 900;
     globalThis.window = { addEventListener: jest.fn() };
-    globalThis.matchMedia = () => ({ matches: false });
+    globalThis.matchMedia = () => ({ matches: true });
     globalThis.document = { createElement: () => new Element(), body: new Element() };
 });
 afterEach(async () => {
@@ -91,9 +91,15 @@ function acknowledge(projection) {
 test('acknowledging info closes only that projection and never restores it with the shortcut', async () => {
     const info = track(showSystemInfo('HUNTER LEVEL', 'Level details'));
     const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50 }));
-    await acknowledge(info);
+    globalThis.matchMedia = () => ({ matches: false });
+    const closing = acknowledge(info);
+    expect(info.panel.classList.add).toHaveBeenCalledWith('projection-closing');
+    expect(info.panel.isConnected).toBe(true);
+    await jest.advanceTimersByTimeAsync(PROJECTION_CLOSE_MS + PROJECTION_SETTLE_GRACE_MS);
+    await closing;
     expect(info.panel.isConnected).toBe(false);
-    expect(info.panel.animate.mock.calls.at(-1)[1].duration).toBe(PROJECTION_CLOSE_MS);
+    expect(info.panel.animate).not.toHaveBeenCalled();
+    globalThis.matchMedia = () => ({ matches: true });
     expect(isWindowVisible(xp.panel)).toBe(true);
     await toggleWorkspace();
     await toggleWorkspace();

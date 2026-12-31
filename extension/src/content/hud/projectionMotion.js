@@ -21,3 +21,13 @@ export function projectionFrames(opening) {
         { offset: 1, opacity: 0, clipPath: POINT }
     ];
 }
+
+// The mask and the point/line/rail effects now all use the browser's CSS
+// timeline. Keep the existing geometry and timing in one source of truth.
+export function projectionKeyframes(opening) {
+    const name = opening ? 'surface-reveal' : 'surface-dismiss';
+    return '@keyframes ' + name + ' { ' + projectionFrames(opening).map(frame =>
+        Math.round(frame.offset * 100) + '% { opacity:' + frame.opacity + '; clip-path:' + frame.clipPath + ';' +
+        (frame.easing ? ' animation-timing-function:' + frame.easing + ';' : '') + ' }'
+    ).join(' ') + ' }';
+}

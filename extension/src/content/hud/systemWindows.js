@@ -1,5 +1,5 @@
 import { translateRank, formatNumber } from '../../shared/terminology.js';
-import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow, restoreWorkspace, isWorkspaceHidden } from './floatingWindow.js';
+import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow, restoreWorkspace, isWorkspaceHidden, recoverStalledOpening } from './floatingWindow.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { SystemHeader } from '../components/SystemHeader.js';
 import { systemActionStyles } from '../components/systemControlStyles.js';
@@ -715,7 +715,13 @@ export function registerDailyQuests({ mode, handle, analysisEntry } = {}) {
         if (reveal) void load();
     }
     function toggle() {
-        if (projection && isWindowVisible(projection.panel)) return projection.close();
+        if (projection && isWindowVisible(projection.panel)) {
+            if (recoverStalledOpening(projection.panel)) {
+                bringForward(projection.panel);
+                return;
+            }
+            return projection.close();
+        }
         return open();
     }
     launcher.onclick = toggle;
