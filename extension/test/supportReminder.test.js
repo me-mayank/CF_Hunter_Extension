@@ -104,8 +104,13 @@ test('duplicates, estimates, zero XP, verdict corrections, difficulty bonuses an
 test.each(['/','/profile/me_mayank20','/profile/me_mayank20/'])('quiet page %s can show a due reminder', path => {
     expect(isReminderPage('https://codeforces.com' + path)).toBe(true);
 });
-test.each(['/problemset/problem/1/A','/contest/1234','/contest/1234/problem/A','/gym/123','/contest/1234/my','/contest/1234/standings','/problemset','/submissions/me','/blog/entry/1'])('page %s never shows an automatic reminder', path => {
-    expect(isReminderPage('https://codeforces.com' + path)).toBe(false);
+test.each(['/contest/1234','/gym/123','/contest/1234/my','/contest/1234/standings','/problemset','/submissions/me','/blog/entry/1'])('non-practice page %s never shows an automatic reminder, even with a rating', path => {
+    expect(isReminderPage('https://codeforces.com' + path, 1500)).toBe(false);
+});
+test.each(['/problemset/problem/1/A','/contest/1234/problem/A1','/gym/123/problem/B'])('problem page %s is eligible only with a published positive integer rating', path => {
+    const url = 'https://codeforces.com' + path;
+    expect(isReminderPage(url, 1500)).toBe(true);
+    for (const rating of [undefined, null, 0, -1, NaN, '1500', 1500.5]) expect(isReminderPage(url, rating)).toBe(false);
 });
 test('third-party and malformed URLs are not eligible', () => {
     expect(isReminderPage('https://example.com/profile/foo')).toBe(false);

@@ -86,10 +86,11 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   wording and small “Don't show this for 30 days” snooze, with NOT NOW / close
   using the normal 14-day cooldown. First eligibility is 14 days after
   initialization plus 20 distinct positive, verified first-solve receipts.
-  Production only, foreground home/profile pages, and no other secondary
+  Production only, foreground home/profile or problem pages with a published
+  difficulty rating, and no other secondary
   projections. The installation-scoped schedule is in Chrome local storage;
   reminder windows are intentionally transient on navigation/refresh so they
-  cannot follow the player into a contest. Development preview does not write
+  cannot follow the player into an active contest or unrated problem. Development preview does not write
   a real schedule.
   All Architect profile links and support actions reuse the angular SYSTEM
   control styling shared with ACKNOWLEDGE.

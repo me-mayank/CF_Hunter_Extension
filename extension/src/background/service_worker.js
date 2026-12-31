@@ -188,7 +188,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.type === 'CLAIM_SUPPORT_REMINDER' || request.type === 'SNOOZE_SUPPORT_REMINDER') {
         const respond = async () => {
             await installInitialization;
-            if (!isReminderPage(sender.url || sender.tab?.url) || await getBackendMode() !== 'production') return false;
+            if (!isReminderPage(sender.url || sender.tab?.url, request.problemRating) || await getBackendMode() !== 'production') return false;
             if (request.type === 'SNOOZE_SUPPORT_REMINDER') return supportReminder.snooze();
             if (sender.tab?.active !== true) return false;
             return supportReminder.claim();

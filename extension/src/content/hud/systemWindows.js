@@ -4,9 +4,10 @@ import { SystemFrame } from '../components/SystemFrame.js';
 import { SystemHeader } from '../components/SystemHeader.js';
 import { systemTokens, typography, ensureSystemFont } from '../components/sharedStyles.js';
 import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
+import { scrapeProblem } from '../scrapers/problemScraper.js';
 import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
 import { getInfoDefinition, getInfoId } from './infoCatalog.js';
-import { isReminderPage, SUPPORT_URL, REVIEW_URL } from '../../shared/reminderPolicy.js';
+import { isReminderPage, isReminderProblemRoute, SUPPORT_URL, REVIEW_URL } from '../../shared/reminderPolicy.js';
 import { workspaceRecords, rememberWorkspaceWindow, forgetWorkspaceWindow, rememberDismissedSubmission, wasSubmissionDismissed } from '../../storage/workspaceState.js';
 
 const notices = new Map();
@@ -408,8 +409,8 @@ export function registerArchitectNote() {
 
 // The periodic reminder is intentionally not a persisted workspace panel:
 // navigating away or reloading dismisses it for the normal cooldown, so it
-// cannot follow a hunter into a contest or problem-solving page.
-export function showSupportReminder({ preview = false } = {}) {
+// cannot follow a hunter into a contest or an unrated problem.
+export function showSupportReminder({ preview = false, problemRating } = {}) {
     if (reminderWindow) return reminderWindow;
     const projection = makeWindow({
         title: 'SYSTEM UPGRADE', info: true, footerLabel: 'NOT NOW',
@@ -431,7 +432,7 @@ export function showSupportReminder({ preview = false } = {}) {
         snooze.disabled = true;
         status.textContent = '';
         try {
-            if (await chrome.runtime.sendMessage({ type: 'SNOOZE_SUPPORT_REMINDER' }) === true) {
+            if (await chrome.runtime.sendMessage({ type: 'SNOOZE_SUPPORT_REMINDER', ...(problemRating ? { problemRating } : {}) }) === true) {
                 await projection.close();
                 return;
             }
@@ -444,9 +445,12 @@ export function showSupportReminder({ preview = false } = {}) {
 }
 
 export function registerSupportReminder({ mode, handle } = {}) {
-    // Only signed-in production hunters on quiet pages. No repeating timer,
-    // no background polling and no queue of reminders behind other windows.
-    if (mode !== 'production' || !handle || handle === 'guest' || !isReminderPage(window.location.href)) return;
+    // Only signed-in production hunters on quiet pages or rated practice
+    // problems. Read the published difficulty from the existing page DOM.
+    if (mode !== 'production' || !handle || handle === 'guest') return;
+    const url = window.location.href;
+    const problemRating = isReminderProblemRoute(url) ? scrapeProblem().rating : undefined;
+    if (!isReminderPage(url, problemRating)) return;
     let checking = false, shown = false;
     const eligible = () => !document.hidden && document.hasFocus() && !isWorkspaceHidden() &&
         !notices.size && !infoWindows.size && !reminderWindow;
@@ -454,12 +458,12 @@ export function registerSupportReminder({ mode, handle } = {}) {
         if (checking || shown || !eligible()) return;
         checking = true;
         try {
-            const claimed = await chrome.runtime.sendMessage({ type: 'CLAIM_SUPPORT_REMINDER' });
+            const claimed = await chrome.runtime.sendMessage({ type: 'CLAIM_SUPPORT_REMINDER', ...(problemRating ? { problemRating } : {}) });
             if (claimed === true) {
                 shown = true;
                 // If the user begins another interaction during the local
                 // storage read, skip the reminder rather than interrupt it.
-                if (eligible()) showSupportReminder();
+                if (eligible()) showSupportReminder({ problemRating });
             }
         } catch {}
         finally { checking = false; }

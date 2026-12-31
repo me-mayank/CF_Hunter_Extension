@@ -319,6 +319,8 @@ test('the automatic reminder is checked only on a visible, focused quiet page wi
     globalThis.document.hasFocus = () => true;
     globalThis.document.addEventListener = jest.fn();
     globalThis.window.location = { href: 'https://codeforces.com/contest/123/problem/A' };
+    document.querySelectorAll = () => [];
+    document.querySelector = () => null;
     registerSupportReminder({ mode: 'production', handle: 'hunter' });
     await jest.advanceTimersByTimeAsync(1200);
     expect(messages).not.toHaveBeenCalled();
@@ -334,4 +336,22 @@ test('the automatic reminder is checked only on a visible, focused quiet page wi
     track(showSupportReminder());
     await focus();
     expect(messages).toHaveBeenCalledTimes(1);
+});
+
+
+test('rated practice problems use their published DOM difficulty for both the reminder claim and snooze', async () => {
+    globalThis.window.location = { href: 'https://codeforces.com/contest/123/problem/A' };
+    globalThis.document.hasFocus = () => true;
+    globalThis.document.addEventListener = jest.fn();
+    document.querySelectorAll = () => [];
+    document.querySelector = selector => selector === 'span[title="Difficulty"]' ? { textContent: '*1600' } : null;
+    const messages = jest.fn(async () => true);
+    globalThis.chrome = { runtime: { sendMessage: messages } };
+    registerSupportReminder({ mode: 'production', handle: 'hunter' });
+    await jest.advanceTimersByTimeAsync(1200);
+    expect(messages).toHaveBeenCalledWith({ type: 'CLAIM_SUPPORT_REMINDER', problemRating: 1600 });
+    const reminder = track(showSupportReminder());
+    await reminder.content.querySelector('.reminder-snooze').onclick();
+    expect(messages).toHaveBeenCalledWith({ type: 'SNOOZE_SUPPORT_REMINDER', problemRating: 1600 });
+    expect(reminder.panel.isConnected).toBe(false);
 });
