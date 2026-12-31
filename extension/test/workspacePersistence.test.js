@@ -307,6 +307,12 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         expect(shell).toContain('grid-template-columns:18px minmax(0,1fr) 50px clamp(104px, 23%, 124px)');
         expect(shell).toContain('border:1px solid var(--sys-glass-border)');
         expect(shell).toContain('width:min(100%,clamp(112px, 26%, 144px)); min-height:40px');
+        expect(shell).toContain('<button class="acknowledge system-action" type="button">CLOSE</button>');
+        // The CLOSE button inherits the normal high-contrast SYSTEM outline
+        // instead of overriding it with the low-opacity secondary frame color.
+        expect(shell).not.toContain('.quest-footer .system-action::before');
+        expect(shell).not.toContain('.quest-footer .system-action:hover::before');
+        expect(shell).toMatch(/\.system-action::before\s*\{[^}]*background-color:var\(--sys-glass-border\)/);
         expect(shell).toContain('clip-path:polygon(evenodd,');
         expect(shell).not.toContain('.quest-row .quest-engage::after');
         expect(shell).toContain('@media(max-width:480px)');

@@ -57,7 +57,8 @@ ledger: aligned check markers, problem names and difficulty, per-target
 [0/1] or [1/1] indicators, and compact ENGAGE actions (104–124px wide,
 38px high) with hollow angular outlines and transparent interiors. A segmented progress meter shows the number of cleared
 objectives; green denotes completion. A centred secondary CLOSE button
-remains outside the scrolling content. On narrow screens actions wrap below
+remains outside the scrolling content and uses the same bright angular outline
+as the other SYSTEM buttons. On narrow screens actions wrap below
 their target without overflowing the panel. No quest data or XP logic changes
 are required for the presentation.
 

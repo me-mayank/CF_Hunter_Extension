@@ -224,12 +224,11 @@ function makeWindow({ title, onClosed, onVisibilityChange, info = false, wide = 
             }
             .quest-status-actions .quest-profile { min-width:min(200px,100%); }
             .window-footer.quest-footer { justify-content:center; margin-top:16px; padding-top:12px; }
+            /* Keep the compact footer proportions, but use the same bright
+               glass outline, text and hover treatments as every SYSTEM action. */
             .quest-footer .system-action {
-                width:min(100%,clamp(112px, 26%, 144px)); min-height:40px; padding:8px 14px;
-                font:400 14px/1.25 var(--sys-font-secondary); letter-spacing:.65px; color:var(--sys-text-label);
+                width:min(100%,clamp(112px, 26%, 144px)); min-height:40px;
             }
-            .quest-footer .system-action::before { background-color:var(--sys-frame-secondary); }
-            .quest-footer .system-action:hover::before, .quest-footer .system-action:focus-visible::before { background-color:var(--sys-glow); }
             @media(max-width:480px) {
                 .quest-row { grid-template-columns:18px minmax(0,1fr) 50px; gap:8px; padding:10px 8px; }
                 .quest-row .system-action.quest-engage, .quest-cleared {
