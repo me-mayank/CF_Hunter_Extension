@@ -237,7 +237,7 @@ test('Architect note uses the shared wide frame, exact author, safe external pro
     const note = track(showArchitectNote());
     const html = note.content.innerHTML;
     expect(note.panel.style.cssText).toContain('min(600px, calc(100vw - 24px))');
-    expect(html).toContain('Mayank Tripathi');
+    expect(html).toContain('<span class="architect-name">— Mayank Tripathi</span>');
     expect(html).toContain('The SYSTEM may be keeping score, but the real character development is happening on your side of the screen.');
     for (const url of ['https://www.linkedin.com/in/mayank-tripathi-ba4917327/', 'https://github.com/me-mayank', 'https://codeforces.com/profile/me_mayank20']) {
         expect(html).toContain('href="' + url + '" target="_blank" rel="noopener noreferrer"');
@@ -254,8 +254,15 @@ test('Architect note uses the shared wide frame, exact author, safe external pro
     expect(styles).toContain('.system-action::before, .system-action::after');
     expect(styles).toContain('clip-path:polygon(evenodd,');
     expect(styles).toContain('background-color:transparent');
-    expect(styles).toContain('grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr))');
-    expect(styles).toContain('grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))');
+    expect(styles).toMatch(/\.architect-signature\s*\{[^}]*justify-content:flex-end; text-align:right;/);
+    expect(styles).toMatch(/\.architect-section\s*\{[^}]*max-width:444px; margin:0 auto;/);
+    expect(styles).toContain('display:flex; flex-wrap:wrap; justify-content:center; gap:8px;');
+    expect(styles).toContain('flex:1 1 112px; max-width:min(142px,100%)');
+    expect(styles).toContain('flex:1 1 190px; max-width:min(218px,100%)');
+    expect(html).toContain('id="architect-channels">Architect\'s Channels</h2>');
+    expect(html).toContain('id="architect-evolution">Shape the SYSTEM</h2>');
+    expect(html.indexOf('— Mayank Tripathi')).toBeLessThan(html.indexOf('id="architect-channels"'));
+    expect(html).toContain('aria-labelledby="architect-evolution"');
     expect(html).toContain('class="architect-actions"');
     expect(styles).toContain('<button class="acknowledge system-action"');
     expect(showArchitectNote()).toBe(note);

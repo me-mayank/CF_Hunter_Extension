@@ -102,20 +102,41 @@ function makeWindow({ title, onClosed, onVisibilityChange, info = false, wide = 
             .architect-note { padding: 6px 8px 10px; line-height: 1.7; }
             .architect-note p { margin: 0 0 14px; }
             .architect-note .welcome { font: 700 18px/1.4 var(--sys-font-primary); color: var(--sys-text); letter-spacing: 1px; }
-            .architect-signature { padding: 14px 0 10px; border-top: 1px solid var(--sys-frame-secondary); }
-            .architect-name { font: 700 20px/1.45 var(--sys-font-primary); color: var(--sys-text); }
-            /* Balanced link groups, sized to the projection rather than the
-               viewport. Wrap naturally without stretching a lone control. */
-            .architect-links, .architect-actions {
-                display:grid; gap:8px; width:100%; max-width:444px; margin:12px 0 0;
+            /* The letter ends at the signature, not at the social links. */
+            .architect-signature {
+                display:flex; justify-content:flex-end; text-align:right;
+                margin:4px 0 24px; padding:0;
             }
-            .architect-links { grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr)); }
-            .architect-actions { grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); margin-top:12px; }
+            .architect-name {
+                font:700 18px/1.45 var(--sys-font-primary); color:var(--sys-text);
+                letter-spacing:.3px; overflow-wrap:anywhere;
+            }
+            .architect-section { width:100%; max-width:444px; margin:0 auto; }
+            .architect-section + .architect-section { margin-top:18px; }
+            .architect-section-heading {
+                display:flex; align-items:center; justify-content:center; gap:10px;
+                margin:0 0 10px; color:var(--sys-text-violet); text-align:center;
+                font:400 13px/1.4 var(--sys-font-secondary); letter-spacing:1.3px;
+                text-transform:uppercase;
+            }
+            .architect-section-heading::before, .architect-section-heading::after {
+                content:''; flex:1; height:1px; background:var(--sys-frame-secondary);
+            }
+            /* Centred flexible groups keep a wrapped final action balanced
+               rather than stretching it across an entire row. */
+            .architect-links, .architect-actions {
+                display:flex; flex-wrap:wrap; justify-content:center; gap:8px; width:100%;
+            }
             .architect-links .system-action, .architect-actions .system-action {
                 min-width:0; min-height:40px; padding:8px 10px;
                 font-size:14px; letter-spacing:.35px;
             }
-            .architect-links .system-action { text-transform:uppercase; }
+            .architect-links .system-action {
+                flex:1 1 112px; max-width:min(142px,100%); text-transform:uppercase;
+            }
+            .architect-actions .system-action {
+                flex:1 1 190px; max-width:min(218px,100%);
+            }
             .support-reminder { display:flex; flex-direction:column; gap:10px; text-align:center; padding:6px 4px; }
             .support-reminder p { margin:0 0 4px; }
             .support-reminder > a.system-action { align-self:center; width:min(240px,100%); }

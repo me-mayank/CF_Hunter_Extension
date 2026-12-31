@@ -15,17 +15,23 @@ const info = new Map([
             <p>The SYSTEM may be keeping score, but the real character development is happening on your side of the screen.</p>
             <p>Keep solving, keep levelling up, and make the progress your own.</p>
             <div class="architect-signature">
-                <div class="architect-name">Mayank Tripathi</div>
+                <span class="architect-name">— Mayank Tripathi</span>
+            </div>
+            <section class="architect-section" aria-labelledby="architect-channels">
+                <h2 class="architect-section-heading" id="architect-channels">Architect's Channels</h2>
                 <div class="architect-links">
                     <a class="system-action" href="https://www.linkedin.com/in/mayank-tripathi-ba4917327/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
                     <a class="system-action" href="https://github.com/me-mayank" target="_blank" rel="noopener noreferrer">GitHub</a>
                     <a class="system-action" href="https://codeforces.com/profile/me_mayank20" target="_blank" rel="noopener noreferrer">Codeforces</a>
                 </div>
+            </section>
+            <section class="architect-section" aria-labelledby="architect-evolution">
+                <h2 class="architect-section-heading" id="architect-evolution">Shape the SYSTEM</h2>
                 <div class="architect-actions">
                     <a class="architect-support system-action" href="${SUPPORT_URL}" target="_blank" rel="noopener noreferrer" title="Opens the Razorpay contribution page" aria-label="Want more features? Open the Razorpay contribution page">Want more features?</a>
                     <a class="architect-rating system-action" href="${REVIEW_URL}" target="_blank" rel="noopener noreferrer">Rate on Chrome Web Store</a>
                 </div>
-            </div>
+            </section>
         </div>
     ` }],
     ['SKILLS REQUIRED', { title: 'SKILLS REQUIRED', message: `
