@@ -1,4 +1,5 @@
 import { systemTokens, typography } from './sharedStyles.js';
+import { systemActionStyles } from './systemControlStyles.js';
 import { SKILL_COLORS, STAT_ICONS, HUNTER_TYPE_BY_SKILL, getMonsterName, getHunterRecommendation, getCombatantFraming } from '../../shared/constants.js';
 import { translateRank, formatNumber, LABELS, getHunterSystemSentence } from '../../shared/terminology.js';
 
@@ -101,12 +102,12 @@ export class HunterAnalysis {
                     <div class="hunter-sub" style="display: flex; align-items: center; gap: 6px; color:${rankTier.color}; margin-top: 4px; font-size: 16px; font-family: var(--sys-font-secondary); letter-spacing: 1px;">[${rankTier.label.toUpperCase()}] <span class="sys-info-btn" data-info="rank" style="cursor: pointer; color: #1EDBFF; font-size: 10px; border: 1px solid #1EDBFF; padding: 0 4px; border-radius: 2px; user-select: none; text-transform: lowercase;">i</span></div>
                     <div class="hunter-sub" style="display: flex; align-items: center; gap: 6px; color:${primaryColor}; margin-top: 4px; font-size: 16px; font-family: var(--sys-font-secondary); letter-spacing: 1px;">${hunterClassLabel.toUpperCase()} <span class="sys-info-btn" data-info="type" style="cursor: pointer; color: ${primaryColor}; font-size: 10px; border: 1px solid ${primaryColor}; padding: 0 4px; border-radius: 2px; user-select: none; text-transform: lowercase;">i</span></div>
                     <div style="margin-top: 8px;">
-                        <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 8px;">
-                            <button id="btn-reanalyze" type="button" class="sys-info-btn" style="cursor: pointer; color: #1EDBFF; font-size: 12px; border: 1px solid #1EDBFF; min-height: 32px; min-width: min(116px, 100%); max-width: 100%; padding: 6px 10px; border-radius: 0; font-family: var(--sys-font-secondary); background: transparent; letter-spacing: .65px; text-transform: uppercase; transition: all 0.2s ease;">
+                        <div class="hunter-actions">
+                            <button id="btn-reanalyze" type="button" class="system-action hunter-reanalyze">
                                 ◆ RE-ANALYZE
                             </button>
-                            <button id="btn-support" class="sys-info-btn" type="button" title="From the Architect" aria-label="Open From the Architect" style="cursor: pointer; color: #1EDBFF; border: 1px solid #1EDBFF; padding: 4px; border-radius: 0; background: transparent; transition: all 0.2s ease; display: flex; align-items: center; justify-content: center; height: 32px; width: 32px; box-sizing: border-box;">
-                                <svg viewBox="0 0 24 24" fill="none" style="width: 14px; height: 14px; filter: drop-shadow(0 0 2px var(--sys-glow));" xmlns="http://www.w3.org/2000/svg">
+                            <button id="btn-support" class="system-action hunter-diamond" type="button" title="From the Architect" aria-label="Open From the Architect">
+                                <svg viewBox="0 0 24 24" fill="none" style="width: 17px; height: 17px; filter: drop-shadow(0 0 2px var(--sys-glow-subtle));" xmlns="http://www.w3.org/2000/svg">
                                     <path d="M12 2L4 10l8 12 8-12-8-8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                                     <path d="M4 10h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                                     <path d="M12 2v20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
@@ -250,6 +251,23 @@ export class HunterAnalysis {
                     font-family: var(--sys-font-secondary);
                     color: var(--sys-text-muted);
                 }
+
+                ${systemActionStyles}
+                .hunter-actions { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+                .hunter-actions .system-action {
+                    --sys-glass-border:#1EDBFF;
+                    --sys-glow-subtle:rgba(30,219,255,.22);
+                    color:#1EDBFF; width:auto; min-height:32px;
+                    font-size:12px; line-height:1.25; letter-spacing:.65px;
+                }
+                .hunter-actions .hunter-reanalyze {
+                    min-width:min(126px,100%); max-width:100%; padding:6px 10px;
+                    text-transform:uppercase;
+                }
+                .hunter-actions .hunter-diamond {
+                    flex:0 0 32px; width:32px; height:32px; padding:0;
+                }
+                .hunter-actions .system-action:disabled { cursor:wait; }
 
                 /* Removed old mana and promotion bar CSS */
 

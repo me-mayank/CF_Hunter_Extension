@@ -55,6 +55,11 @@ test('saved collapsed main HUD can be opened by either SYSTEM button or browser 
         const badge = nav.children[0].children[0];
         const click = { preventDefault: jest.fn(), stopPropagation: jest.fn() };
         expect(badge.tag).toBe('button');
+        expect(badge.children[0].textContent).toBe('SYSTEM');
+        const badgeStyles = document.head.children.find(node => node.textContent?.includes('.system-online-badge')).textContent;
+        expect(badgeStyles).toMatch(/\.system-online-badge > span\s*\{[^}]*animation: periodic-text-glitch 3s infinite;/);
+        expect(badgeStyles).toContain('.system-online-badge:hover > span, .system-online-badge:focus-visible > span');
+        expect(badgeStyles).toContain('@media(prefers-reduced-motion:reduce)');
         expect(nav.children[0].className).toBe('hunter-system-nav-item');
         expect(isWindowVisible(hud.container)).toBe(false);
         expect(hud.container.style.left).not.toBe('broken');

@@ -2,6 +2,7 @@ import { translateRank, formatNumber } from '../../shared/terminology.js';
 import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow, restoreWorkspace, isWorkspaceHidden } from './floatingWindow.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { SystemHeader } from '../components/SystemHeader.js';
+import { systemActionStyles, launcherGlitchStyles } from '../components/systemControlStyles.js';
 import { systemTokens, typography, ensureSystemFont, SYSTEM_FONT_STACK } from '../components/sharedStyles.js';
 import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
 import { scrapeProblem } from '../scrapers/problemScraper.js';
@@ -239,60 +240,8 @@ function makeWindow({ title, onClosed, onVisibilityChange, info = false, wide = 
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
                 padding-top:12px; border-top:var(--sys-border-inner) solid var(--sys-frame-secondary);
             }
-            /* A hollow SYSTEM frame: the actual glass remains visible through
-               the action. The even-odd contour cuts out the entire interior. */
-            .system-action {
-                appearance:none; position:relative; isolation:isolate;
-                display:flex; align-items:center; justify-content:center; box-sizing:border-box;
-                width:100%; min-height:40px; padding:8px 14px;
-                background:transparent; border:0; border-radius:0;
-                color:var(--sys-text);
-                /* Match the HUD action/label font instead of the title font. */
-                font:400 14px/1.4 var(--sys-font-secondary); letter-spacing:.65px;
-                text-shadow:0 0 8px var(--sys-glow-subtle);
-                cursor:pointer; text-align:center; text-decoration:none; overflow-wrap:anywhere;
-            }
+            ${systemActionStyles}
             .window-footer:not(.quest-footer) .system-action { width:min(100%,clamp(136px, 42%, 220px)); }
-            .system-action::before, .system-action::after {
-                content:''; position:absolute; pointer-events:none;
-                transition:background-color .15s, box-shadow .15s;
-            }
-            .system-action::before {
-                inset:0; z-index:-2;
-                background-color:var(--sys-glass-border);
-                clip-path:polygon(evenodd,
-                    8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px),
-                    calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px, 8px 0,
-                    8.5px 1px, 1px 8.5px, 1px calc(100% - 8.5px), 8.5px calc(100% - 1px),
-                    calc(100% - 8.5px) calc(100% - 1px), calc(100% - 1px) calc(100% - 8.5px),
-                    calc(100% - 1px) 8.5px, calc(100% - 8.5px) 1px, 8.5px 1px);
-            }
-            @supports not (clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%)) {
-                .system-action::before { background:transparent !important; border:1px solid var(--sys-glass-border); }
-                .system-action:hover::before, .system-action:focus-visible::before { border-color:var(--sys-text); }
-            }
-            .system-action::after {
-                inset:1px; z-index:-1;
-                background-color:transparent;
-                clip-path:polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px),
-                    calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
-                box-shadow:none;
-            }
-            .system-action:hover::before, .system-action:focus-visible::before {
-                background-color:var(--sys-text);
-            }
-            .system-action:hover::after, .system-action:focus-visible::after {
-                box-shadow:inset 0 0 10px var(--sys-glow-subtle);
-            }
-            .system-action:active::after {
-                box-shadow:inset 0 0 14px var(--sys-glow-subtle);
-            }
-            .system-action:focus-visible {
-                outline:1px solid var(--sys-text); outline-offset:3px;
-            }
-            @media(prefers-reduced-motion:reduce) {
-                .system-action::before, .system-action::after { transition:none; }
-            }
             .glitching { animation:notice-glitch .2s steps(3); }
             @keyframes notice-glitch {
                 25% { transform:translateX(-2px); filter:drop-shadow(2px 0 #ff6666) drop-shadow(-2px 0 #00ffff); }
@@ -625,7 +574,9 @@ export function registerDailyQuests({ mode, handle } = {}) {
     launcher.setAttribute('aria-keyshortcuts', 'Alt+Q');
     launcher.title = 'Toggle daily quest (Option/Alt+Q)';
     launcher.setAttribute('aria-expanded', 'false');
-    launcher.textContent = 'QUEST';
+    const launcherLabel = document.createElement('span');
+    launcherLabel.textContent = 'QUEST';
+    launcher.appendChild(launcherLabel);
     const style = document.createElement('style');
     style.textContent = `
         #hunter-daily-quest-launcher {
@@ -639,7 +590,10 @@ export function registerDailyQuests({ mode, handle } = {}) {
             background:rgba(157,0,255,.16); border-color:#9d00ff;
         }
         #hunter-daily-quest-launcher[data-complete="true"] { color:#218047; border-color:#218047; background:rgba(33,128,71,.09); }
+        #hunter-daily-quest-launcher > span { text-shadow:0 0 4px rgba(157,0,255,.35); }
+        #hunter-daily-quest-launcher[data-complete="true"] > span { text-shadow:0 0 4px rgba(33,128,71,.35); }
         .hunter-daily-quest-nav { display:inline-flex; align-items:center; vertical-align:middle; line-height:normal; }
+        ${launcherGlitchStyles('#hunter-daily-quest-launcher')}
     `;
     document.head.appendChild(style);
     ensureSystemFont();
@@ -678,7 +632,7 @@ export function registerDailyQuests({ mode, handle } = {}) {
         const problems = Array.isArray(quest?.problems) ? quest.problems.filter(validStoredQuestProblem) : [];
         const done = problems.filter(p => p.completedAt).length;
         const complete = problems.length > 0 && done === problems.length;
-        launcher.textContent = problems.length ? 'QUEST ' + done + '/' + problems.length : 'QUEST';
+        launcherLabel.textContent = problems.length ? 'QUEST ' + done + '/' + problems.length : 'QUEST';
         launcher.setAttribute('data-complete', String(complete));
         if (!projection) return;
         const content = projection.content;

@@ -2,6 +2,7 @@ import { enableDragging, registerWindow, setWindowOpen, toggleMainWindow } from 
 import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
 import { rememberWorkspaceWindow } from '../../storage/workspaceState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
+import { launcherGlitchStyles } from '../components/systemControlStyles.js';
 import { ensureSystemFont, SYSTEM_FONT_STACK } from '../components/sharedStyles.js';
 
 // Codeforces themes, extensions and font scaling change the menu baseline.
@@ -68,16 +69,11 @@ export function initHUD(pageType) {
         }
         
         .system-online-badge > span {
-            position: relative;
-            z-index: 2;
             letter-spacing: 2px;
             text-shadow: 0 0 4px rgba(0, 153, 255, 0.4);
-            animation: periodic-text-glitch 3s infinite;
         }
 
-        .system-online-badge:hover > span {
-            animation: none;
-        }
+        ${launcherGlitchStyles('.system-online-badge')}
 
         .hunter-system-nav-item {
             display: inline-flex;
@@ -86,12 +82,6 @@ export function initHUD(pageType) {
             line-height: normal;
         }
 
-        @keyframes periodic-text-glitch {
-            0%, 93%, 100% { filter: none; }
-            94% { filter: drop-shadow(3px 0 rgba(255, 0, 60, 0.8)) drop-shadow(-3px 0 rgba(0, 255, 255, 0.8)); }
-            96% { filter: drop-shadow(-3px 0 rgba(255, 0, 60, 0.8)) drop-shadow(3px 0 rgba(0, 255, 255, 0.8)); }
-            98% { filter: drop-shadow(2px 0 rgba(255, 0, 60, 0.6)) drop-shadow(-2px 0 rgba(0, 255, 255, 0.6)); }
-        }
 
         .glitch-active {
             animation: chromatic-glitch 0.2s linear infinite;

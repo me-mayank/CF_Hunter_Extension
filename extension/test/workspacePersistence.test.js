@@ -267,7 +267,13 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         first.projections.registerDailyQuests({ mode: 'production', handle: 'hunter' });
         const launcher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
         await jest.advanceTimersByTimeAsync(3000);
-        expect(launcher.textContent).toBe('QUEST 1/3');
+        const questLabel = launcher.children[0];
+        expect(questLabel.tag).toBe('span');
+        expect(questLabel.textContent).toBe('QUEST 1/3');
+        const questStyles = document.head.children.find(node => node.textContent?.includes('#hunter-daily-quest-launcher')).textContent;
+        expect(questStyles).toMatch(/#hunter-daily-quest-launcher > span\s*\{[^}]*animation: periodic-text-glitch 3s infinite;/);
+        expect(questStyles).toContain('#hunter-daily-quest-launcher:hover > span, #hunter-daily-quest-launcher:focus-visible > span');
+        expect(questStyles).toContain('@media(prefers-reduced-motion:reduce)');
         expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
         launcher.onclick();
         const panel = document.body.children.find(node => node.className === 'hunter-system-window');
@@ -340,7 +346,8 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         stored.quest.problems[0].completedAt = Date.now();
         change({ [key]: { newValue: stored } }, 'local');
         const restoredLauncher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
-        expect(restoredLauncher.textContent).toBe('QUEST 2/3');
+        const restoredLabel = restoredLauncher.children[0];
+        expect(restoredLabel.textContent).toBe('QUEST 2/3');
         const content = restored.children[0].shadowRoot.querySelector('.body');
         const row = content.children.find(node => node.className === 'quest-list').children[0];
         expect(row.children[2].textContent).toBe('[1/1]');
@@ -350,7 +357,8 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         expect(partial.children.map(node => node.className)).toEqual(['quest-segment filled', 'quest-segment filled', 'quest-segment']);
         stored.quest.problems[2].completedAt = Date.now();
         change({ [key]: { newValue: stored } }, 'local');
-        expect(restoredLauncher.textContent).toBe('QUEST 3/3');
+        expect(restoredLauncher.children[0]).toBe(restoredLabel);
+        expect(restoredLabel.textContent).toBe('QUEST 3/3');
         const completed = content.children.find(node => node.className === 'quest-progress complete');
         expect(completed.attributes['aria-valuenow']).toBe('3');
         expect(completed.children.every(node => node.className === 'quest-segment filled')).toBe(true);
@@ -359,7 +367,8 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         // progress or mark the quest as completed.
         stored.quest.problems = [];
         change({ [key]: { newValue: stored } }, 'local');
-        expect(restoredLauncher.textContent).toBe('QUEST');
+        expect(restoredLauncher.children[0]).toBe(restoredLabel);
+        expect(restoredLabel.textContent).toBe('QUEST');
         expect(restoredLauncher.attributes['data-complete']).toBe('false');
         expect(content.children.some(node => node.className.startsWith('quest-progress'))).toBe(false);
         expect(content.children.find(node => node.className === 'quest-status').textContent).toContain('No unsolved targets');

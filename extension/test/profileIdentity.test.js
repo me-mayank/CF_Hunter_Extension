@@ -103,18 +103,31 @@ test('Hunter Analysis mounts the resolved avatar and opens the Architect note fr
             innerHTML: '', querySelector: getNode, getElementById: getNode, querySelectorAll: () => []
         })
     }) };
-    globalThis.chrome = { runtime: { getURL: path => 'chrome-extension://local/' + path } };
+    globalThis.chrome = { runtime: { getURL: path => 'chrome-extension://local/' + path, sendMessage: jest.fn() } };
     jest.useFakeTimers();
     try {
         const analysis = new HunterAnalysis();
         analysis.setProfiles({ handle: 'Hunter', displayName: 'Test Hunter', avatarCandidates: [photo, alternate] });
         expect(getNode('.avatar').src).toBe(photo);
         expect(getNode('.hunter-name').textContent).toBe('TEST HUNTER');
-        expect(analysis.shadowRoot.innerHTML).not.toContain('onerror=');
+        const html = analysis.shadowRoot.innerHTML;
+        expect(html).not.toContain('onerror=');
+        expect(html).toContain('class="system-action hunter-reanalyze"');
+        expect(html).toContain('class="system-action hunter-diamond"');
+        expect(html).toContain('clip-path:polygon(evenodd,');
+        expect(html).toContain('--sys-glass-border:#1EDBFF');
+        expect(html).toContain('flex:0 0 32px; width:32px; height:32px; padding:0');
+        expect(html).toContain('background-color:transparent');
         const [event, callback] = getNode('btn-support').addEventListener.mock.calls[0];
         expect(event).toBe('click');
         callback({ stopPropagation: jest.fn() });
         expect(showArchitectNote).toHaveBeenCalledTimes(1);
+        const [reanalyzeEvent, reanalyze] = getNode('btn-reanalyze').addEventListener.mock.calls[0];
+        expect(reanalyzeEvent).toBe('click');
+        reanalyze({ stopPropagation: jest.fn() });
+        expect(getNode('btn-reanalyze').disabled).toBe(true);
+        expect(getNode('btn-reanalyze').innerText).toBe('ANALYZING...');
+        expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type:'REFRESH_HUNTER', handle:'Hunter' }, expect.any(Function));
     } finally {
         jest.clearAllTimers();
         jest.useRealTimers();
