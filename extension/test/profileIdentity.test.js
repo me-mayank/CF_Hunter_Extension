@@ -81,7 +81,7 @@ test('no real avatar uses the local placeholder immediately without repeated ret
     expect(img.removeEventListener).toHaveBeenCalledTimes(1);
 });
 
-test('Hunter Analysis mounts the resolved avatar and opens the Architect note from its secondary diamond', async () => {
+test('Hunter Analysis mounts the resolved avatar and links its secondary diamond directly to Razorpay', async () => {
     const showArchitectNote = jest.fn();
     jest.unstable_mockModule('../src/content/hud/systemWindows.js', () => ({
         showArchitectNote, showSystemInfo: jest.fn()
@@ -118,10 +118,10 @@ test('Hunter Analysis mounts the resolved avatar and opens the Architect note fr
         expect(html).toContain('--sys-glass-border:#1EDBFF');
         expect(html).toContain('flex:0 0 32px; width:32px; height:32px; padding:0');
         expect(html).toContain('background-color:transparent');
-        const [event, callback] = getNode('btn-support').addEventListener.mock.calls[0];
-        expect(event).toBe('click');
-        callback({ stopPropagation: jest.fn() });
-        expect(showArchitectNote).toHaveBeenCalledTimes(1);
+        expect(html).toContain('<a id="btn-support" class="system-action hunter-diamond" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer"');
+        expect(html).toContain('aria-label="Support CF Hunter System on Razorpay (opens in a new tab)"');
+        expect(getNode('btn-support').addEventListener).not.toHaveBeenCalled();
+        expect(showArchitectNote).not.toHaveBeenCalled();
         const [reanalyzeEvent, reanalyze] = getNode('btn-reanalyze').addEventListener.mock.calls[0];
         expect(reanalyzeEvent).toBe('click');
         reanalyze({ stopPropagation: jest.fn() });

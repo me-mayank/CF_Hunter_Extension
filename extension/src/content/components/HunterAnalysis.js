@@ -5,7 +5,8 @@ import { translateRank, formatNumber, LABELS, getHunterSystemSentence } from '..
 
 import { SystemHeader } from './SystemHeader.js';
 import { renderManaGauge } from './ManaGauge.js';
-import { showSystemInfo, showArchitectNote } from '../hud/systemWindows.js';
+import { showSystemInfo } from '../hud/systemWindows.js';
+import { SUPPORT_URL } from '../../shared/reminderPolicy.js';
 import { mountHunterAvatar } from '../profileIdentity.js';
 import { countUp } from '../hud/animations.js';
 import { startRegistrationStream } from '../sse/registrationStream.js';
@@ -106,13 +107,13 @@ export class HunterAnalysis {
                             <button id="btn-reanalyze" type="button" class="system-action hunter-reanalyze">
                                 ◆ RE-ANALYZE
                             </button>
-                            <button id="btn-support" class="system-action hunter-diamond" type="button" title="From the Architect" aria-label="Open From the Architect">
+                            <a id="btn-support" class="system-action hunter-diamond" href="${SUPPORT_URL}" target="_blank" rel="noopener noreferrer" title="Want more features? Open Razorpay" aria-label="Support CF Hunter System on Razorpay (opens in a new tab)">
                                 <svg viewBox="0 0 24 24" fill="none" style="width: 17px; height: 17px; filter: drop-shadow(0 0 2px var(--sys-glow-subtle));" xmlns="http://www.w3.org/2000/svg">
                                     <path d="M12 2L4 10l8 12 8-12-8-8z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                                     <path d="M4 10h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                                     <path d="M12 2v20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
                                 </svg>
-                            </button>
+                            </a>
                         </div>
                         <div id="reanalyze-sse" style="color: #1EDBFF; font-size: 10px; margin-top: 4px; font-family: var(--sys-font-secondary); height: 12px; letter-spacing: 1px;"></div>
                     </div>
@@ -416,14 +417,7 @@ export class HunterAnalysis {
             });
         }
 
-        // Both diamonds open the Architect note. Support is an explicit optional action there.
-        const supportBtn = this.shadowRoot.getElementById('btn-support');
-        if (supportBtn) {
-            supportBtn.addEventListener('click', (e) => {
-                e.stopPropagation();
-                showArchitectNote();
-            });
-        }
+
     }
 
     updateDataInPlace(newProfile) {
