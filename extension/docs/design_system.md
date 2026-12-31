@@ -78,7 +78,9 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   acknowledgement action; author Mayank Tripathi and three external profile
   links. Fresh installs claim a one-time local welcome on the first visible
   Codeforces document; both diamonds reopen it on demand. The optional
-  FUEL THE SYSTEM action opens the Razorpay support page in a separate tab.
+  SUPPORT DEVELOPMENT action opens the Razorpay support page in a separate tab.
+  All Architect profile links and support actions reuse the angular SYSTEM
+  control styling shared with ACKNOWLEDGE.
 - Hunter profile photos prefer the current Codeforces profile image, then API
   and existing profile data; a local placeholder is used only when needed.
   The nav SYSTEM badge aligns to native menu text and adapts to font changes.

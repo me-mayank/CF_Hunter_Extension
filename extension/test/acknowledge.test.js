@@ -146,7 +146,7 @@ test('skills guide has all six specialties with a single readable scroll region 
     expect(shadow.innerHTML).not.toContain('max-height:50vh');
     expect(shadow.innerHTML).toContain('scrollbar-color:#b46cff');
     expect(shadow.innerHTML).toContain('min-height:44px');
-    expect(shadow.innerHTML).toContain('<div class="window-footer"><button class="acknowledge"');
+    expect(shadow.innerHTML).toContain('<div class="window-footer"><button class="acknowledge system-action"');
     expect(html).not.toContain('ACKNOWLEDGE');
     await acknowledge(skills);
     expect(skills.panel.isConnected).toBe(false);
@@ -157,7 +157,7 @@ test('information and reward acknowledgement use the same angular SYSTEM control
     const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50 }));
     for (const projection of [info, xp]) {
         const html = projection.panel.children[0].shadowRoot.innerHTML;
-        const buttonStyles = html.slice(html.indexOf('            .acknowledge {'), html.indexOf('            .glitching {'));
+        const buttonStyles = html.slice(html.indexOf('            .system-action {'), html.indexOf('            .glitching {'));
         expect(buttonStyles).toContain('font:400 15px/1.4 var(--sys-font-secondary)');
         expect(buttonStyles).toContain('letter-spacing:1px');
         expect(buttonStyles).not.toContain('var(--sys-font-primary)');
@@ -166,7 +166,7 @@ test('information and reward acknowledgement use the same angular SYSTEM control
         expect(buttonStyles).toContain('background-color:var(--sys-glass-border)');
         expect(buttonStyles).toContain('clip-path:polygon(');
         expect(buttonStyles).toContain('min-height:44px');
-        expect(buttonStyles).toContain('.acknowledge:focus-visible');
+        expect(buttonStyles).toContain('.system-action:focus-visible');
         expect(buttonStyles).not.toContain('linear-gradient');
     }
 });
@@ -237,9 +237,16 @@ test('Architect note uses the shared wide frame, exact author, safe external pro
         expect(html).toContain('href="' + url + '" target="_blank" rel="noopener noreferrer"');
     }
     expect(html).toContain('Welcome, Player.');
-    expect(html).toContain('class="architect-support" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer"');
-    expect(html).toContain('FUEL THE SYSTEM');
-    expect(html).toContain('Optional support via Razorpay');
+    expect(html).toContain('class="architect-support system-action" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer"');
+    expect(html).toContain('Want more features in the SYSTEM?');
+    expect(html).toContain('SUPPORT DEVELOPMENT');
+    expect(html.match(/<a class="system-action" href=/g)).toHaveLength(3);
+    const styles = note.panel.children[0].shadowRoot.innerHTML;
+    expect(styles).toContain('.system-action::before, .system-action::after');
+    expect(styles).toContain('clip-path:polygon(8px 0');
+    expect(styles).toContain('background-color:var(--sys-frame-dark)');
+    expect(styles).toContain('<button class="acknowledge system-action"');
+    expect(html).toContain('Optional contribution via Razorpay');
     expect(showArchitectNote()).toBe(note);
     await acknowledge(note);
     expect(note.panel.isConnected).toBe(false);

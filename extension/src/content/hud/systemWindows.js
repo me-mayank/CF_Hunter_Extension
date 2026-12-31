@@ -91,30 +91,20 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId }
             .architect-signature { padding: 14px 0 10px; border-top: 1px solid var(--sys-frame-secondary); }
             .architect-name { font: 700 20px/1.45 var(--sys-font-primary); color: var(--sys-text); }
             .architect-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
-            .architect-links a {
-                flex: 1 1 120px; min-width: 0; padding: 8px 10px; text-align: center;
-                border: 1px solid var(--sys-frame-secondary); background: rgba(157, 0, 255, .06);
-                color: var(--sys-text-violet); text-decoration: none; font: 14px/1.4 var(--sys-font-secondary);
+            .architect-links .system-action {
+                flex:1 1 120px; width:auto; min-width:0; padding:8px 10px; text-transform:uppercase;
             }
-            .architect-links a:hover, .architect-links a:focus-visible {
-                color: var(--sys-text); border-color: var(--sys-glow); outline: none; text-shadow: 0 0 8px var(--sys-glow);
+            .architect-support-section { margin-top:16px; }
+            .architect-note .architect-support-prompt {
+                margin:0 0 8px; text-align:center;
+                font:400 15px/1.5 var(--sys-font-secondary); color:var(--sys-text-label);
             }
             .architect-support {
-                display:flex; flex-direction:column; align-items:center; justify-content:center;
-                gap:3px; box-sizing:border-box; min-height:52px; margin-top:12px; padding:9px 12px;
-                border:1px solid var(--sys-glow); background:rgba(157,0,255,.13);
-                box-shadow:inset 0 0 12px var(--sys-glow-subtle);
-                color:var(--sys-text); text-decoration:none; text-align:center;
-                font:700 15px/1.4 var(--sys-font-secondary); letter-spacing:1px;
-                transition:background .15s, box-shadow .15s;
+                flex-direction:column; gap:3px;
             }
             .architect-support span {
                 font:400 12px/1.4 var(--sys-font-secondary);
                 letter-spacing:0; color:var(--sys-text-label);
-            }
-            .architect-support:hover, .architect-support:focus-visible {
-                background:rgba(157,0,255,.23); box-shadow:inset 0 0 24px var(--sys-glow-subtle);
-                outline:1px solid var(--sys-text); outline-offset:2px;
             }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
@@ -122,47 +112,48 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId }
             }
             /* A miniature SYSTEM frame: dark glass, fine purple rails and
                chamfered corners, not a conventional filled web button. */
-            .acknowledge {
+            .system-action {
                 appearance:none; position:relative; isolation:isolate;
+                display:flex; align-items:center; justify-content:center; box-sizing:border-box;
                 width:100%; min-height:44px; padding:10px 14px;
                 background:transparent; border:0; border-radius:0;
                 color:var(--sys-text);
                 /* Match the HUD action/label font instead of the title font. */
                 font:400 15px/1.4 var(--sys-font-secondary); letter-spacing:1px;
                 text-shadow:0 0 8px var(--sys-glow-subtle);
-                cursor:pointer; text-align:center; overflow-wrap:anywhere;
+                cursor:pointer; text-align:center; text-decoration:none; overflow-wrap:anywhere;
             }
-            .acknowledge::before, .acknowledge::after {
+            .system-action::before, .system-action::after {
                 content:''; position:absolute; pointer-events:none;
                 transition:background-color .15s, box-shadow .15s;
             }
-            .acknowledge::before {
+            .system-action::before {
                 inset:0; z-index:-2;
                 background-color:var(--sys-glass-border);
                 clip-path:polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px),
                     calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
             }
-            .acknowledge::after {
+            .system-action::after {
                 inset:1px; z-index:-1;
                 background-color:var(--sys-frame-dark);
                 clip-path:polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px),
                     calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
                 box-shadow:inset 0 0 12px var(--sys-glow-subtle);
             }
-            .acknowledge:hover::before, .acknowledge:focus-visible::before {
+            .system-action:hover::before, .system-action:focus-visible::before {
                 background-color:var(--sys-text);
             }
-            .acknowledge:hover::after, .acknowledge:focus-visible::after {
+            .system-action:hover::after, .system-action:focus-visible::after {
                 box-shadow:inset 0 0 24px var(--sys-frame-secondary);
             }
-            .acknowledge:active::after {
+            .system-action:active::after {
                 box-shadow:inset 0 0 30px var(--sys-frame-secondary);
             }
-            .acknowledge:focus-visible {
+            .system-action:focus-visible {
                 outline:1px solid var(--sys-text); outline-offset:3px;
             }
             @media(prefers-reduced-motion:reduce) {
-                .acknowledge::before, .acknowledge::after { transition:none; }
+                .system-action::before, .system-action::after { transition:none; }
             }
             .glitching { animation:notice-glitch .2s steps(3); }
             @keyframes notice-glitch {
@@ -173,7 +164,7 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId }
         </style>
         <div id="header"></div>
         <div class="body ${info ? 'info' : 'notice'}"></div>
-        <div class="window-footer"><button class="acknowledge" type="button">ACKNOWLEDGE</button></div>`;
+        <div class="window-footer"><button class="acknowledge system-action" type="button">ACKNOWLEDGE</button></div>`;
     shadow.querySelector('.acknowledge').onclick = close;
     let explanation = getInfoDefinition('SYSTEM REWARD');
     const header = new SystemHeader(title, {

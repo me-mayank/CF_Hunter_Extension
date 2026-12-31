@@ -15,14 +15,17 @@ const info = new Map([
             <div class="architect-signature">
                 <div class="architect-name">Mayank Tripathi</div>
                 <div class="architect-links">
-                    <a href="https://www.linkedin.com/in/mayank-tripathi-ba4917327/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-                    <a href="https://github.com/me-mayank" target="_blank" rel="noopener noreferrer">GitHub</a>
-                    <a href="https://codeforces.com/profile/me_mayank20" target="_blank" rel="noopener noreferrer">Codeforces</a>
+                    <a class="system-action" href="https://www.linkedin.com/in/mayank-tripathi-ba4917327/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                    <a class="system-action" href="https://github.com/me-mayank" target="_blank" rel="noopener noreferrer">GitHub</a>
+                    <a class="system-action" href="https://codeforces.com/profile/me_mayank20" target="_blank" rel="noopener noreferrer">Codeforces</a>
                 </div>
-                <a class="architect-support" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer">
-                    ◆ FUEL THE SYSTEM
-                    <span>Optional support via Razorpay</span>
-                </a>
+                <div class="architect-support-section">
+                    <p class="architect-support-prompt">Want more features in the SYSTEM?</p>
+                    <a class="architect-support system-action" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer">
+                        SUPPORT DEVELOPMENT
+                        <span>Optional contribution via Razorpay</span>
+                    </a>
+                </div>
             </div>
         </div>
     ` }],

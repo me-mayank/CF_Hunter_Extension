@@ -109,7 +109,7 @@ test('main, skills, Architect and separate level / local XP panels reload in the
     expect(next.restored.every(w => next.floating.isWindowVisible(w.panel))).toBe(true);
     expect(next.restored[0].content.innerHTML).toContain('STRENGTH');
     expect(next.restored[1].content.innerHTML).toContain('Welcome, Player.');
-    expect(next.restored[1].content.innerHTML).toContain('FUEL THE SYSTEM');
+    expect(next.restored[1].content.innerHTML).toContain('SUPPORT DEVELOPMENT');
     expect(next.restored[2].content.children[1].textContent).toBe('Hunter Level 12 → 13');
     expect(next.restored[3].content.children.some(node => node.textContent === '+30 XP')).toBe(true);
 });
