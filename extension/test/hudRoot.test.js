@@ -29,7 +29,7 @@ jest.unstable_mockModule('../src/content/components/SystemFrame.js', () => ({
         appendChild(el) { this.element.appendChild(el); }
     }
 }));
-jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({ ensureSystemFont: jest.fn(), SYSTEM_FONT_STACK: "'Share Tech Mono', 'Courier New', monospace" }));
+jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({ systemTokens: '', ensureSystemFont: jest.fn(), SYSTEM_FONT_STACK: "'Share Tech Mono', 'Courier New', monospace" }));
 const { initHUD, alignSystemBadge } = await import('../src/content/hud/hudRoot.js');
 
 test('saved collapsed main HUD can be opened by either SYSTEM button or browser shortcut', async () => {
@@ -52,13 +52,15 @@ test('saved collapsed main HUD can be opened by either SYSTEM button or browser 
     globalThis.chrome = { runtime: { onMessage: { addListener: fn => messages.push(fn) } } };
     const hud = initHUD('PROBLEM');
     try {
-        const badge = nav.children[0].children[0];
+        const group = nav.children[0].children[0];
+        const badge = group.children[0];
+        expect(group.attributes).toMatchObject({ role: 'group', 'aria-label': 'Hunter System controls' });
         const click = { preventDefault: jest.fn(), stopPropagation: jest.fn() };
         expect(badge.tag).toBe('button');
         expect(badge.children[0].textContent).toBe('SYSTEM');
-        const badgeStyles = document.head.children.find(node => node.textContent?.includes('.system-online-badge')).textContent;
-        expect(badgeStyles).toMatch(/\.system-online-badge > span\s*\{[^}]*animation: periodic-text-glitch 3s infinite;/);
-        expect(badgeStyles).toContain('.system-online-badge:hover > span, .system-online-badge:focus-visible > span');
+        const badgeStyles = document.head.children.find(node => node.textContent?.includes('.hunter-system-nav-control > button')).textContent;
+        expect(badgeStyles).toMatch(/\.hunter-system-nav-control > button > span\s*\{[^}]*animation: periodic-text-glitch 3s infinite;/);
+        expect(badgeStyles).toContain('.hunter-system-nav-control > button:hover > span, .hunter-system-nav-control > button:focus-visible > span');
         expect(badgeStyles).toContain('@media(prefers-reduced-motion:reduce)');
         expect(nav.children[0].className).toBe('hunter-system-nav-item');
         expect(isWindowVisible(hud.container)).toBe(false);

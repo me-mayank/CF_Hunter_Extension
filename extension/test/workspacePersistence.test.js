@@ -14,6 +14,7 @@ class Element {
     }
     appendChild(child) { this.children.push(child); }
     replaceChildren() { this.children = []; }
+    querySelector() { return null; }
     setAttribute(name, value) { this.attributes[name] = value; }
     hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
     matches(selector) { return selector.includes('button') && this.tag === 'button'; }
@@ -61,26 +62,27 @@ jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({
 
 let values;
 beforeEach(() => { values = new Map(); });
-async function boot(scope = 'production/hunter', { main = true, width = 1440, height = 900 } = {}) {
+async function boot(scope = 'production/hunter', { main = true, pageType = 'PROFILE', url = 'https://codeforces.com/profile/hunter', withNav = false, width = 1440, height = 900 } = {}) {
     jest.resetModules();
     globalThis.innerWidth = width;
     globalThis.innerHeight = height;
-    globalThis.window = { innerWidth, innerHeight, addEventListener: jest.fn() };
+    globalThis.window = { innerWidth, innerHeight, location: { href: url }, addEventListener: jest.fn() };
     globalThis.matchMedia = () => ({ matches: true });
     globalThis.sessionStorage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
     const events = {};
+    const nav = withNav ? new Element('ul') : null;
     globalThis.document = {
         createElement: tag => new Element(tag), body: new Element('body'), head: new Element('head'),
-        getElementById: () => null, querySelector: () => null, addEventListener: (type, callback) => { (events[type] ||= []).push(callback); }
+        getElementById: () => null, querySelector: selector => selector === '.menu-list.main-menu-list' ? nav : null, addEventListener: (type, callback) => { (events[type] ||= []).push(callback); }
     };
     const store = await import('../src/storage/workspaceState.js');
     const floating = await import('../src/content/hud/floatingWindow.js');
     const projections = await import('../src/content/hud/systemWindows.js');
     const { initHUD } = await import('../src/content/hud/hudRoot.js');
     floating.initializeWorkspaceVisibility(store.initializeWorkspaceStorage(scope));
-    const hud = main ? initHUD('PROFILE') : null;
+    const hud = main ? initHUD(pageType) : null;
     const restored = projections.restoreSavedWindows();
-    return { store, floating, projections, hud, restored, events };
+    return { store, floating, projections, hud, restored, events, nav };
 }
 const position = panel => [panel.style.left, panel.style.top, panel.style.zIndex];
 const headerOf = projection => projection.panel.children[0].shadowRoot.getElementById('header').children[0];
@@ -265,14 +267,14 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
             runtime: { sendMessage: jest.fn(), onMessage: { addListener: fn => { command = fn; } } }
         };
         first.projections.registerDailyQuests({ mode: 'production', handle: 'hunter' });
-        const launcher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
+        const launcher = document.body.children.find(node => node.id === 'hunter-system-nav-control').children.find(node => node.id === 'hunter-daily-quest-launcher');
         await jest.advanceTimersByTimeAsync(3000);
         const questLabel = launcher.children[0];
         expect(questLabel.tag).toBe('span');
         expect(questLabel.textContent).toBe('QUEST 1/3');
-        const questStyles = document.head.children.find(node => node.textContent?.includes('#hunter-daily-quest-launcher')).textContent;
-        expect(questStyles).toMatch(/#hunter-daily-quest-launcher > span\s*\{[^}]*animation: periodic-text-glitch 3s infinite;/);
-        expect(questStyles).toContain('#hunter-daily-quest-launcher:hover > span, #hunter-daily-quest-launcher:focus-visible > span');
+        const questStyles = document.head.children.find(node => node.textContent?.includes('.hunter-system-nav-control > button')).textContent;
+        expect(questStyles).toMatch(/\.hunter-system-nav-control > button > span\s*\{[^}]*animation: periodic-text-glitch 3s infinite;/);
+        expect(questStyles).toContain('.hunter-system-nav-control > button:hover > span, .hunter-system-nav-control > button:focus-visible > span');
         expect(questStyles).toContain('@media(prefers-reduced-motion:reduce)');
         expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
         launcher.onclick();
@@ -345,7 +347,7 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
         stored.quest.problems[0].completedAt = Date.now();
         change({ [key]: { newValue: stored } }, 'local');
-        const restoredLauncher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
+        const restoredLauncher = document.body.children.find(node => node.id === 'hunter-system-nav-control').children.find(node => node.id === 'hunter-daily-quest-launcher');
         const restoredLabel = restoredLauncher.children[0];
         expect(restoredLabel.textContent).toBe('QUEST 2/3');
         const content = restored.children[0].shadowRoot.querySelector('.body');
@@ -379,4 +381,90 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
     } finally {
         jest.useRealTimers();
     }
+});
+
+test.each([
+    ['PROFILE', 'https://codeforces.com/profile/another', false],
+    ['PROBLEM', 'https://codeforces.com/contest/123/problem/A1', true],
+    ['PROBLEM', 'https://codeforces.com/problemset/problem/456/A1', false],
+    ['CONTEST', 'https://codeforces.com/contest/123', false],
+])('%s analysis at %s shares a single daily quest projection with navigation', async (pageType, url, isTarget) => {
+    jest.useFakeTimers();
+    try {
+        const { hud, projections, floating, nav } = await boot('production/hunter', { pageType, url, withNav: true });
+        const { dailyQuestKey, localQuestDate } = await import('../src/storage/dailyQuest.js');
+        const key = dailyQuestKey('production', 'hunter');
+        const stored = { date: localQuestDate(), quest: { date: localQuestDate(), problems: [
+            { contestId: 123, index: 'A1', name: 'First', rating: 1100 },
+            { contestId: 456, index: 'B', name: 'Second', rating: 1200, completedAt: Date.now() },
+            { contestId: 789, index: 'C', name: 'Third', rating: 1300 }
+        ] } };
+        let change;
+        globalThis.chrome = {
+            storage: { local: { get: async key => ({ [key]: structuredClone(stored) }) },
+                onChanged: { addListener: fn => { change = fn; } } },
+            runtime: { sendMessage: jest.fn(), onMessage: { addListener: jest.fn() } }
+        };
+        expect(hud.questEntry.element.hidden).toBe(true);
+        projections.registerDailyQuests({ mode: 'production', handle: 'hunter', analysisEntry: hud.questEntry });
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(nav.children).toHaveLength(1);
+        const group = nav.children[0].children[0];
+        expect(group.id).toBe('hunter-system-nav-control');
+        expect(group.children).toHaveLength(2);
+        const [system, quest] = group.children;
+        expect(system.children[0].textContent).toBe('SYSTEM');
+        expect(quest.children[0].textContent).toBe('QUEST 1/3');
+        const entry = hud.questEntry.element;
+        expect(entry.hidden).toBe(false);
+        expect(hud.container.children).toContain(entry);
+        expect(hud.content.children).not.toContain(entry);
+        const module = entry.children.find(child => child.className === 'module');
+        const [objective, row] = module.children;
+        const [progress, button] = row.children[1].children;
+        expect(progress.textContent).toBe('[1/3]');
+        expect(objective.hidden).toBe(!isTarget);
+        if (isTarget) expect(objective.children[1].textContent).toBe('INCOMPLETE · [0/1]');
+        expect(button.textContent).toBe('OPEN');
+        button.onclick();
+        const panel = document.body.children.find(node => node.className === 'hunter-system-window');
+        expect(floating.isWindowVisible(panel)).toBe(true);
+        expect(floating.isWindowVisible(hud.container)).toBe(true);
+        expect(button.textContent).toBe('CLOSE');
+        expect(quest.attributes['aria-expanded']).toBe('true');
+        // Replacing any Hunter, Monster or Gate analysis does not remove its
+        // shared entry or reset the quest projection.
+        hud.content.replaceChildren();
+        expect(hud.container.children).toContain(entry);
+        stored.quest.problems[0].completedAt = Date.now();
+        change({ [key]: { newValue: structuredClone(stored) } }, 'local');
+        expect(progress.textContent).toBe('[2/3]');
+        expect(quest.children[0].textContent).toBe('QUEST 2/3');
+        if (isTarget) expect(objective.children[1].textContent).toBe('CLEARED · [1/1]');
+        stored.quest.problems[2].completedAt = Date.now();
+        change({ [key]: { newValue: structuredClone(stored) } }, 'local');
+        expect(progress.attributes['data-complete']).toBe('true');
+        expect(quest.attributes['data-complete']).toBe('true');
+        await quest.onclick();
+        expect(button.textContent).toBe('OPEN');
+        expect(quest.attributes['aria-expanded']).toBe('false');
+        expect(floating.isWindowVisible(panel)).toBe(false);
+        expect(floating.isWindowVisible(hud.container)).toBe(true);
+        button.onclick();
+        expect(floating.isWindowVisible(panel)).toBe(true);
+        expect(document.body.children.filter(node => node.className === 'hunter-system-window')).toHaveLength(1);
+        await button.onclick();
+        expect(floating.isWindowVisible(panel)).toBe(false);
+        expect(quest.attributes['aria-expanded']).toBe('false');
+        expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
+test('guest analysis does not get a quest segment or a quest module', async () => {
+    const { hud, projections, nav } = await boot('production/guest', { withNav: true });
+    projections.registerDailyQuests({ mode: 'production', handle: 'guest', analysisEntry: hud.questEntry });
+    expect(nav.children[0].children[0].children).toHaveLength(1);
+    expect(hud.questEntry.element.hidden).toBe(true);
 });

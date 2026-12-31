@@ -2,8 +2,8 @@ import { translateRank, formatNumber } from '../../shared/terminology.js';
 import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow, restoreWorkspace, isWorkspaceHidden } from './floatingWindow.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { SystemHeader } from '../components/SystemHeader.js';
-import { systemActionStyles, launcherGlitchStyles } from '../components/systemControlStyles.js';
-import { systemTokens, typography, ensureSystemFont, SYSTEM_FONT_STACK } from '../components/sharedStyles.js';
+import { systemActionStyles } from '../components/systemControlStyles.js';
+import { systemTokens, typography, ensureSystemFont } from '../components/sharedStyles.js';
 import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
 import { scrapeProblem } from '../scrapers/problemScraper.js';
 import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
@@ -11,7 +11,8 @@ import { getInfoDefinition, getInfoId } from './infoCatalog.js';
 import { isReminderPage, isReminderProblemRoute, SUPPORT_URL, REVIEW_URL } from '../../shared/reminderPolicy.js';
 import { workspaceRecords, rememberWorkspaceWindow, forgetWorkspaceWindow, rememberDismissedSubmission, wasSubmissionDismissed } from '../../storage/workspaceState.js';
 import { dailyQuestKey, currentQuestRecord, localQuestDate, validStoredQuestProblem } from '../../storage/dailyQuest.js';
-import { alignSystemBadge } from './hudRoot.js';
+import { mountSystemNavigationSegment } from './systemNavigation.js';
+import { questObjectiveForUrl } from './questAnalysisEntry.js';
 import { registerQuestShortcut } from './workspaceShortcut.js';
 
 const notices = new Map();
@@ -561,7 +562,7 @@ export function registerSupportReminder({ mode, handle } = {}) {
 // The quest is generated automatically on the first visible visit, but its
 // window opens only on demand. Available on every Codeforces page, including
 // pages with no main analysis HUD. State updates arrive through browser storage.
-export function registerDailyQuests({ mode, handle } = {}) {
+export function registerDailyQuests({ mode, handle, analysisEntry } = {}) {
     if (!mode || !/^[a-z0-9_.-]{1,24}$/.test(handle || '') || handle === 'guest') return;
     if (document.getElementById('hunter-daily-quest-launcher')) return;
     const workspaceId = 'daily-quest';
@@ -577,48 +578,7 @@ export function registerDailyQuests({ mode, handle } = {}) {
     const launcherLabel = document.createElement('span');
     launcherLabel.textContent = 'QUEST';
     launcher.appendChild(launcherLabel);
-    const style = document.createElement('style');
-    style.textContent = `
-        #hunter-daily-quest-launcher {
-            position:relative; z-index:2147483000; display:inline-flex; align-items:center; justify-content:center;
-            height:26px; padding:0 10px; margin:0; box-sizing:border-box; vertical-align:middle; appearance:none;
-            background:rgba(157,0,255,.09); border:1px solid rgba(157,0,255,.55); border-left:3px solid #9d00ff;
-            color:#8b00d4; font:700 13px ${SYSTEM_FONT_STACK}; letter-spacing:1px; cursor:pointer;
-            border-radius:0; white-space:nowrap; box-shadow:0 0 9px rgba(157,0,255,.15);
-        }
-        #hunter-daily-quest-launcher:hover, #hunter-daily-quest-launcher:focus-visible {
-            background:rgba(157,0,255,.16); border-color:#9d00ff;
-        }
-        #hunter-daily-quest-launcher[data-complete="true"] { color:#218047; border-color:#218047; background:rgba(33,128,71,.09); }
-        #hunter-daily-quest-launcher > span { text-shadow:0 0 4px rgba(157,0,255,.35); }
-        #hunter-daily-quest-launcher[data-complete="true"] > span { text-shadow:0 0 4px rgba(33,128,71,.35); }
-        .hunter-daily-quest-nav { display:inline-flex; align-items:center; vertical-align:middle; line-height:normal; }
-        ${launcherGlitchStyles('#hunter-daily-quest-launcher')}
-    `;
-    document.head.appendChild(style);
-    ensureSystemFont();
-    const nav = document.querySelector('.menu-list.main-menu-list');
-    if (nav) {
-        const li = document.createElement('li');
-        li.className = 'hunter-daily-quest-nav';
-        li.appendChild(launcher);
-        nav.appendChild(li);
-        const reference = nav.querySelector('li > a');
-        const align = () => alignSystemBadge(launcher, reference);
-        align();
-        window.addEventListener('resize', align);
-        if (typeof ResizeObserver !== 'undefined') {
-            const observer = new ResizeObserver(align);
-            observer.observe(nav);
-            observer.observe(launcher);
-        }
-        document.fonts?.ready.then(align);
-    } else {
-        launcher.style.position = 'fixed';
-        launcher.style.bottom = '20px';
-        launcher.style.left = '20px';
-        document.body.appendChild(launcher);
-    }
+    mountSystemNavigationSegment(launcher);
 
     const elem = (tag, className, text) => {
         const node = document.createElement(tag);
@@ -634,6 +594,11 @@ export function registerDailyQuests({ mode, handle } = {}) {
         const complete = problems.length > 0 && done === problems.length;
         launcherLabel.textContent = problems.length ? 'QUEST ' + done + '/' + problems.length : 'QUEST';
         launcher.setAttribute('data-complete', String(complete));
+        launcher.setAttribute('aria-label', problems.length
+            ? 'Toggle daily quest, ' + done + ' of ' + problems.length + ' cleared'
+            : 'Toggle daily quest');
+        analysisEntry?.update({ done, total: problems.length,
+            objective: questObjectiveForUrl(problems, window.location?.href) });
         if (!projection) return;
         const content = projection.content;
         content.replaceChildren();
@@ -739,7 +704,10 @@ export function registerDailyQuests({ mode, handle } = {}) {
         } else {
             projection = makeWindow({ title: 'DAILY QUEST', wide: true, info: true, workspaceId, footerLabel: 'CLOSE',
                 onClosed: () => forgetWorkspaceWindow(workspaceId),
-                onVisibilityChange: visible => launcher.setAttribute('aria-expanded', String(visible)) });
+                onVisibilityChange: visible => {
+                    launcher.setAttribute('aria-expanded', String(visible));
+                    analysisEntry?.setVisible(visible);
+                } });
             rememberWorkspaceWindow({ id: workspaceId, kind: 'quest' });
             render();
             projection.open();
@@ -751,6 +719,7 @@ export function registerDailyQuests({ mode, handle } = {}) {
         return open();
     }
     launcher.onclick = toggle;
+    analysisEntry?.bind(toggle);
     registerQuestShortcut(toggle);
     chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local' || !Object.hasOwn(changes, key)) return;

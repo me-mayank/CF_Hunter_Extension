@@ -47,7 +47,7 @@ export async function main() {
     try { startSubmissionTracker(); }
     catch (error) { console.warn('Hunter System: submission tracker unavailable', error); }
     registerSupportReminder({ mode, handle });
-    try { registerDailyQuests({ mode, handle }); }
+    try { registerDailyQuests({ mode, handle, analysisEntry: hud?.questEntry }); }
     catch (error) { console.warn('Hunter System: daily quests unavailable', error); }
     if (!hud) return;
 

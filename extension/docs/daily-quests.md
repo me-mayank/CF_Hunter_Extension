@@ -1,7 +1,22 @@
 # Daily quest
 
-The **QUEST** navigation button appears for signed-in hunters on Codeforces
-pages, whether or not the main analysis HUD is supported. The first visible
+The **SYSTEM | QUEST** control shares a single cyan outline, font, alignment
+and text-glitch effect on Hunter, Monster and Gate analysis pages. Its two
+segments toggle their own windows independently. The QUEST segment remains
+available on other Codeforces pages for signed-in hunters, even where no
+contextual analysis is supported. One fixed control is used when no native
+menu is present.
+
+Every analysis frame contains a compact DAILY QUEST module with the current
+hunter's local completion count and an OPEN/CLOSE action, synchronized with
+the navigation and the existing keyboard shortcut. Matching assigned problem
+pages display a DAILY QUEST OBJECTIVE marker, with incomplete/cleared status
+based on verified local completion. Both contest and problemset URLs match by
+contest ID and problem index; unrelated/gym problems do not match. The module
+survives replacement of loading and analysis content. It reads the same daily
+record: no extra engine request, Redis command or database entry is needed.
+
+The first visible
 visit automatically requests a quest in the background; no automatic quest
 popup interrupts practice or contests. Open the independent projection with
 the button or Option+Q (macOS) / Alt+Q (Windows/Linux). The same control
