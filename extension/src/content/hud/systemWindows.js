@@ -2,13 +2,15 @@ import { translateRank, formatNumber } from '../../shared/terminology.js';
 import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow, restoreWorkspace, isWorkspaceHidden } from './floatingWindow.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { SystemHeader } from '../components/SystemHeader.js';
-import { systemTokens, typography, ensureSystemFont } from '../components/sharedStyles.js';
+import { systemTokens, typography, ensureSystemFont, SYSTEM_FONT_STACK } from '../components/sharedStyles.js';
 import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
 import { scrapeProblem } from '../scrapers/problemScraper.js';
 import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
 import { getInfoDefinition, getInfoId } from './infoCatalog.js';
 import { isReminderPage, isReminderProblemRoute, SUPPORT_URL, REVIEW_URL } from '../../shared/reminderPolicy.js';
 import { workspaceRecords, rememberWorkspaceWindow, forgetWorkspaceWindow, rememberDismissedSubmission, wasSubmissionDismissed } from '../../storage/workspaceState.js';
+import { dailyQuestKey, currentQuestRecord, localQuestDate, validQuestProblem } from '../../storage/dailyQuest.js';
+import { alignSystemBadge } from './hudRoot.js';
 
 const notices = new Map();
 // Acknowledgement also survives a reload; a different correction key can still open.
@@ -108,6 +110,26 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
             .reminder-status:empty { display:none; }
             .reminder-status { font-size:12px; color:var(--sys-color-warning); }
             .reminder-snooze:disabled { opacity:.6; cursor:wait; }
+            .quest-overview { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; color:var(--sys-text-label); }
+            .quest-count { color:var(--sys-text-violet); font-size:18px; }
+            .quest-count.complete { color:var(--sys-color-level); }
+            .quest-progress { height:5px; background:var(--sys-frame-secondary); margin:0 0 14px; overflow:hidden; }
+            .quest-progress > div { height:100%; background:var(--sys-glow); box-shadow:0 0 10px var(--sys-glow); }
+            .quest-progress.complete > div { background:var(--sys-color-level); }
+            .quest-list { display:grid; gap:9px; }
+            .quest-row {
+                display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+                gap:10px; border:1px solid var(--sys-frame-secondary); border-left:2px solid var(--sys-glow);
+                padding:11px; background:rgba(157,0,255,.065);
+            }
+            .quest-row.complete { border-left-color:var(--sys-color-level); background:rgba(88,242,126,.045); }
+            .quest-name { color:var(--sys-text); font:700 15px/1.4 var(--sys-font-primary); overflow-wrap:anywhere; }
+            .quest-meta { color:var(--sys-text-label); font-size:12px; margin-top:3px; }
+            .quest-row a.system-action { width:auto; padding:6px 10px; min-height:34px; font-size:12px; letter-spacing:.5px; }
+            .quest-cleared { font-size:12px; color:var(--sys-color-level); white-space:nowrap; }
+            .quest-note { margin:12px 0 0; color:var(--sys-text-label); font-size:13px; }
+            .quest-status { color:var(--sys-text-label); margin:8px 0 12px; text-align:center; }
+            .quest-retry { max-width:220px; margin:10px auto 2px; }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
                 padding-top:12px; border-top:var(--sys-border-inner) solid var(--sys-frame-secondary);
@@ -472,6 +494,185 @@ export function registerSupportReminder({ mode, handle } = {}) {
     window.addEventListener('focus', check);
     // Let first-install onboarding and the existing local XP recovery finish.
     setTimeout(check, 1200);
+}
+
+// The quest is generated automatically on the first visible visit, but its
+// window opens only on demand. Available on every Codeforces page, including
+// pages with no main analysis HUD. State updates arrive through browser storage.
+export function registerDailyQuests({ mode, handle } = {}) {
+    if (!mode || !/^[a-z0-9_.-]{1,24}$/.test(handle || '') || handle === 'guest') return;
+    if (document.getElementById('hunter-daily-quest-launcher')) return;
+    const workspaceId = 'daily-quest';
+    const key = dailyQuestKey(mode, handle);
+    let record = null, projection = null, loading = false, scheduled = false;
+    const launcher = document.createElement('button');
+    launcher.id = 'hunter-daily-quest-launcher';
+    launcher.type = 'button';
+    launcher.setAttribute('aria-label', 'Open daily quest');
+    launcher.setAttribute('aria-expanded', 'false');
+    launcher.textContent = 'QUEST';
+    const style = document.createElement('style');
+    style.textContent = `
+        #hunter-daily-quest-launcher {
+            position:relative; z-index:2147483000; display:inline-flex; align-items:center; justify-content:center;
+            height:26px; padding:0 10px; margin:0; box-sizing:border-box; vertical-align:middle; appearance:none;
+            background:rgba(157,0,255,.09); border:1px solid rgba(157,0,255,.55); border-left:3px solid #9d00ff;
+            color:#8b00d4; font:700 13px ${SYSTEM_FONT_STACK}; letter-spacing:1px; cursor:pointer;
+            border-radius:0; white-space:nowrap; box-shadow:0 0 9px rgba(157,0,255,.15);
+        }
+        #hunter-daily-quest-launcher:hover, #hunter-daily-quest-launcher:focus-visible {
+            background:rgba(157,0,255,.16); border-color:#9d00ff;
+        }
+        #hunter-daily-quest-launcher[data-complete="true"] { color:#218047; border-color:#218047; background:rgba(33,128,71,.09); }
+        .hunter-daily-quest-nav { display:inline-flex; align-items:center; vertical-align:middle; line-height:normal; }
+    `;
+    document.head.appendChild(style);
+    ensureSystemFont();
+    const nav = document.querySelector('.menu-list.main-menu-list');
+    if (nav) {
+        const li = document.createElement('li');
+        li.className = 'hunter-daily-quest-nav';
+        li.appendChild(launcher);
+        nav.appendChild(li);
+        const reference = nav.querySelector('li > a');
+        const align = () => alignSystemBadge(launcher, reference);
+        align();
+        window.addEventListener('resize', align);
+        if (typeof ResizeObserver !== 'undefined') {
+            const observer = new ResizeObserver(align);
+            observer.observe(nav);
+            observer.observe(launcher);
+        }
+        document.fonts?.ready.then(align);
+    } else {
+        launcher.style.position = 'fixed';
+        launcher.style.bottom = '20px';
+        launcher.style.left = '20px';
+        document.body.appendChild(launcher);
+    }
+
+    const elem = (tag, className, text) => {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+    };
+    const render = () => {
+        const current = currentQuestRecord(record);
+        const quest = current?.quest;
+        const problems = Array.isArray(quest?.problems) ? quest.problems.filter(validQuestProblem) : [];
+        const done = problems.filter(p => p.completedAt).length;
+        const complete = problems.length > 0 && done === problems.length;
+        launcher.textContent = problems.length ? 'QUEST ' + done + '/' + problems.length : 'QUEST';
+        launcher.setAttribute('data-complete', String(complete));
+        if (!projection) return;
+        const content = projection.content;
+        content.replaceChildren();
+        if (!quest) {
+            let message = 'Requesting your daily quest…';
+            if (!loading && current?.reason === 'HUNTER_NOT_READY') message = 'Complete your Hunter profile analysis first. Daily quests will be available once your checkpoint is ready.';
+            else if (!loading && current?.reason && current.reason !== 'LOADING') message = 'Daily quest unavailable. Your ordinary XP and Hunter progression are unaffected.';
+            else if (!loading && current?.retryAt <= Date.now()) message = 'Daily quest request pending. You can try again.';
+            content.appendChild(elem('p', 'quest-status', message));
+            if (!loading && current?.retryAt > Date.now()) {
+                content.appendChild(elem('p', 'quest-note', 'Next retry available at ' + new Date(current.retryAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.'));
+            }
+            if (current?.reason === 'HUNTER_NOT_READY') {
+                const profile = elem('a', 'system-action', 'OPEN HUNTER PROFILE');
+                profile.href = 'https://codeforces.com/profile/' + encodeURIComponent(handle);
+                content.appendChild(profile);
+            }
+            if (!loading) {
+                const retry = elem('button', 'system-action quest-retry', 'RETRY');
+                retry.type = 'button';
+                retry.onclick = load;
+                content.appendChild(retry);
+            }
+            return;
+        }
+        const overview = elem('div', 'quest-overview');
+        overview.appendChild(elem('span', '', localQuestDate() + ' · Daily targets'));
+        overview.appendChild(elem('strong', 'quest-count' + (complete ? ' complete' : ''), done + ' / ' + problems.length + ' cleared'));
+        content.appendChild(overview);
+        const progress = elem('div', 'quest-progress' + (complete ? ' complete' : ''));
+        progress.setAttribute('role', 'progressbar');
+        progress.setAttribute('aria-label', 'Daily quest completion');
+        progress.setAttribute('aria-valuemin', '0');
+        progress.setAttribute('aria-valuemax', String(problems.length || 1));
+        progress.setAttribute('aria-valuenow', String(done));
+        const fill = elem('div');
+        fill.style.width = (problems.length ? done / problems.length * 100 : 0) + '%';
+        progress.appendChild(fill);
+        content.appendChild(progress);
+        const list = elem('div', 'quest-list');
+        for (const problem of problems) {
+            const row = elem('div', 'quest-row' + (problem.completedAt ? ' complete' : ''));
+            const summary = elem('div');
+            summary.appendChild(elem('div', 'quest-name', problem.name));
+            summary.appendChild(elem('div', 'quest-meta', problem.contestId + problem.index + ' · Rating ' + problem.rating));
+            row.appendChild(summary);
+            if (problem.completedAt) row.appendChild(elem('span', 'quest-cleared', '✓ CLEARED'));
+            else {
+                const link = elem('a', 'system-action', 'ENGAGE');
+                link.href = 'https://codeforces.com/problemset/problem/' + problem.contestId + '/' + encodeURIComponent(problem.index);
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.setAttribute('aria-label', 'Solve ' + problem.name);
+                row.appendChild(link);
+            }
+            list.appendChild(row);
+        }
+        content.appendChild(list);
+        if (!problems.length) content.appendChild(elem('p', 'quest-status', 'No unsolved targets near your rating in the current catalogue. Check again tomorrow.'));
+        else content.appendChild(elem('p', 'quest-note', complete
+            ? 'DAILY QUEST CLEARED. Your training is complete for today.'
+            : 'Solve the assigned problems to clear the quest. Standard XP rewards apply. Resets at local midnight.'));
+    };
+    async function load() {
+        if (loading || document.hidden) return;
+        loading = true;
+        try {
+            record = currentQuestRecord((await chrome.storage.local.get(key))[key]);
+            render();
+            if (record?.quest || record?.retryAt > Date.now()) return;
+            const response = await chrome.runtime.sendMessage({ type: 'GET_DAILY_QUEST', mode, handle });
+            record = currentQuestRecord((await chrome.storage.local.get(key))[key]) || currentQuestRecord(response);
+            if (!record) record = { date: localQuestDate(), reason: 'UNAVAILABLE' };
+        } catch {} finally { loading = false; render(); }
+    }
+    function open(reveal = true) {
+        if (reveal) restoreWorkspace();
+        if (projection) { bringForward(projection.panel); if (reveal) void load(); return; }
+        projection = makeWindow({ title: 'DAILY QUEST', wide: true, info: true, workspaceId, footerLabel: 'CLOSE',
+            onClosed: () => { projection = null; forgetWorkspaceWindow(workspaceId); launcher.setAttribute('aria-expanded', 'false'); } });
+        rememberWorkspaceWindow({ id: workspaceId, kind: 'quest' });
+        launcher.setAttribute('aria-expanded', 'true');
+        render();
+        projection.open();
+        if (reveal) void load();
+    }
+    launcher.onclick = () => open();
+    chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local' || !Object.hasOwn(changes, key)) return;
+        record = currentQuestRecord(changes[key].newValue);
+        render();
+    });
+    const schedule = () => {
+        if (document.hidden || scheduled) return;
+        scheduled = true;
+        // Gentle jitter for a simultaneous spike of foreground tab visits.
+        setTimeout(() => { scheduled = false; void load(); }, 1200 + Math.random() * 1800);
+    };
+    document.addEventListener('visibilitychange', schedule);
+    window.addEventListener('focus', schedule);
+    if (workspaceRecords().some(row => row.id === workspaceId && row.kind === 'quest')) open(false);
+    // Restore completed targets immediately from the local device before
+    // the deferred generation path. No network work for a saved quest.
+    chrome.storage.local.get(key).then(data => {
+        record = currentQuestRecord(data[key]);
+        render();
+    }).catch(() => {});
+    schedule();
 }
 
 export function showSkillsRequiredInfo() {

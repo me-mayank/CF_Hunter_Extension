@@ -206,3 +206,51 @@ test('malformed storage and injected HTML cannot become active markup on reload'
     expect(next.restored[0].content.innerHTML).not.toContain('onerror=');
     expect(next.restored[1].content.children[0].textContent).toBe('<img src=x onerror=evil()>');
 });
+
+test('daily quest opens on a non-HUD page, restores its own window position and updates after local verified AC', async () => {
+    jest.useFakeTimers();
+    try {
+        const first = await boot('production/hunter', { main: false });
+        const { dailyQuestKey, localQuestDate } = await import('../src/storage/dailyQuest.js');
+        const key = dailyQuestKey('production', 'hunter');
+        let stored = { date: localQuestDate(), quest: { date: localQuestDate(), assignedAt: Date.now(),
+            problems: [{ contestId: 123, index: 'A1', name: '<b>Practice</b>', rating: 1100 }] } };
+        let change;
+        globalThis.chrome = {
+            storage: { local: { get: async key => ({ [key]: structuredClone(stored) }) },
+                onChanged: { addListener: fn => { change = fn; } } },
+            runtime: { sendMessage: jest.fn() }
+        };
+        first.projections.registerDailyQuests({ mode: 'production', handle: 'hunter' });
+        const launcher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
+        await jest.advanceTimersByTimeAsync(3000);
+        expect(launcher.textContent).toBe('QUEST 0/1');
+        expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+        launcher.onclick();
+        const panel = document.body.children.find(node => node.className === 'hunter-system-window');
+        const body = panel.children[0].shadowRoot.querySelector('.body');
+        const list = body.children.find(node => node.className === 'quest-list');
+        expect(list.children[0].children[0].children[0].textContent).toBe('<b>Practice</b>');
+        expect(list.children[0].children[1].href).toBe('https://codeforces.com/problemset/problem/123/A1');
+        drag(panel, headerOf({ panel }).grip, 720, 330);
+        const original = position(panel);
+        expect(state(first.store).records).toEqual([expect.objectContaining({ id: 'daily-quest', kind: 'quest' })]);
+        const next = await boot('production/hunter', { main: false });
+        next.projections.registerDailyQuests({ mode: 'production', handle: 'hunter' });
+        await jest.advanceTimersByTimeAsync(3000);
+        const restored = document.body.children.find(node => node.className === 'hunter-system-window');
+        expect(position(restored)).toEqual(original);
+        expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+        stored.quest.problems[0].completedAt = Date.now();
+        change({ [key]: { newValue: stored } }, 'local');
+        const restoredLauncher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
+        expect(restoredLauncher.textContent).toBe('QUEST 1/1');
+        const content = restored.children[0].shadowRoot.querySelector('.body');
+        const row = content.children.find(node => node.className === 'quest-list').children[0];
+        expect(row.children[1].textContent).toContain('CLEARED');
+        await headerOf({ panel: restored }).close();
+        expect(state(next.store).records).toEqual([]);
+    } finally {
+        jest.useRealTimers();
+    }
+});

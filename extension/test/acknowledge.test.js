@@ -55,7 +55,7 @@ jest.unstable_mockModule('../src/content/components/SystemHeader.js', () => ({
     }
 }));
 jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({
-    systemTokens: '', typography: '', ensureSystemFont: jest.fn()
+    systemTokens: '', typography: '', ensureSystemFont: jest.fn(), SYSTEM_FONT_STACK: 'monospace'
 }));
 
 const { showSystemWindow, showSystemInfo, showSkillsRequiredInfo, showArchitectNote, registerArchitectNote, showSupportReminder, registerSupportReminder } = await import('../src/content/hud/systemWindows.js');

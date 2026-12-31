@@ -14,7 +14,7 @@ import { scrapeProblem } from './scrapers/problemScraper.js';
 import { extractContestIdFromUrl, fetchContestInfo } from '../api/contestApiClient.js';
 import { getCachedProfile, setCachedProfile } from '../storage/profileCache.js';
 import { startRegistrationStream } from './sse/registrationStream.js';
-import { checkMilestones, registerProjectionPreviews, registerArchitectNote, restoreSavedWindows, registerSupportReminder } from './hud/systemWindows.js';
+import { checkMilestones, registerProjectionPreviews, registerArchitectNote, restoreSavedWindows, registerSupportReminder, registerDailyQuests } from './hud/systemWindows.js';
 import { analyzeMonster } from '../runtime/monsterAnalysis.js';
 import { analyzeGate } from '../runtime/gateAnalysis.js';
 import { evaluateHunterProfile, evaluateMonsterThreat } from '../runtime/systemAssessment.js';
@@ -47,6 +47,8 @@ export async function main() {
     try { startSubmissionTracker(); }
     catch (error) { console.warn('Hunter System: submission tracker unavailable', error); }
     registerSupportReminder({ mode, handle });
+    try { registerDailyQuests({ mode, handle }); }
+    catch (error) { console.warn('Hunter System: daily quests unavailable', error); }
     if (!hud) return;
 
     initIdleGlitch(hud.content);

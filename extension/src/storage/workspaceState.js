@@ -17,6 +17,7 @@ function normalize(record) {
     const layout = validLayout(record.layout);
     const base = { id: record.id, kind: record.kind, ...(layout ? { layout } : {}) };
     if (record.kind === 'main' && record.id === 'main') return base;
+    if (record.kind === 'quest' && record.id === 'daily-quest') return base;
     if (record.kind === 'info' && validId(record.infoId) && record.id.startsWith('info:')) {
         return { ...base, infoId: record.infoId };
     }

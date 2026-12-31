@@ -463,7 +463,8 @@ async function track(intent, displayHandle, allowNewFinal) {
     }
     for (const delay of [0, 2500, 5000, 10000, 20000, 40000, 60000]) {
         if (delay) await sleep(delay);
-        const response = await chrome.runtime.sendMessage({ type: 'SYNC_SUBMISSION', handle: intent.handle, id: intent.id });
+        const response = await chrome.runtime.sendMessage({ type: 'SYNC_SUBMISSION', handle: intent.handle, id: intent.id,
+            questIntent: { contest: intent.contest, index: intent.index, started: intent.started } });
         if (response?.ok) {
             receiptSettled = true;
             const receipt = response.data;

@@ -60,7 +60,7 @@ test.each([
     globalThis.chrome = { runtime: { sendMessage } };
     startSubmissionTracker();
     await new Promise(resolve => setImmediate(resolve));
-    expect(sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 12 });
+    expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 12, questIntent: expect.objectContaining({ contest: '1', index: 'A1', started: expect.any(Number) }) }));
     expect(showSystemWindow.mock.calls.at(-1)[1]).toBe(message);
     expect(showSystemWindow.mock.calls[0][2]).toMatchObject({ key: 'submission-12', submissionNotice: true });
     if (verdict === 'OK') {
@@ -169,7 +169,7 @@ test('a WA appears immediately from the live DOM even if the Codeforces API hang
         await flushTasks();
         expect(showSystemWindow).toHaveBeenCalledTimes(1);
         expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('ATTACK MISSED'), 'No XP earned.', expect.objectContaining({ key: 'submission-42', submissionNotice: true }));
-        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 42 });
+        expect(page.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 42, questIntent: expect.objectContaining({ contest: '1', index: 'A1', started: expect.any(Number) }) }));
         expect(page.data.size).toBe(0);
     } finally { page.cleanup(); }
 });
@@ -218,7 +218,7 @@ test('a submission form handled without navigation starts tracking the new row i
         page.mutate();
         await flushTasks();
         expect(showSystemWindow.mock.calls.map(call => call[2].key)).toEqual(['submission-81']);
-        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 81 });
+        expect(page.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 81, questIntent: expect.objectContaining({ contest: '1', index: 'A1', started: expect.any(Number) }) }));
     } finally { page.cleanup(); }
 });
 
@@ -280,7 +280,7 @@ test('opening a rated problem prepares XP locally before the server preflight re
         await flushTasks();
         expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('MONSTER DEFEATED'), '+50 XP',
             expect.objectContaining({ key: 'submission-201', xp: 50, detail: 'Estimated' }));
-        expect(page.sendMessage).toHaveBeenCalledWith({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 201 });
+        expect(page.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ type: 'SYNC_SUBMISSION', handle: 'mayank', id: 201, questIntent: expect.objectContaining({ contest: '1', index: 'A1', started: expect.any(Number) }) }));
         // Even if confirmation is still pending, the optimistic UI is open.
         expect(typeof confirm).toBe('function');
     } finally { page.cleanup(); }

@@ -70,3 +70,10 @@ export async function getDifficultyRewards(handle, mode) {
         signal: AbortSignal.timeout(15000)
     });
 }
+
+export async function getDailyQuest(mode, handle, date) {
+    return fetchWithColdStartDetection(
+        `${BACKEND_URLS[mode]}/hunter/${encodeURIComponent(handle)}/daily-quest?date=${encodeURIComponent(date)}`,
+        { signal: AbortSignal.timeout(45000) }
+    );
+}

@@ -1,11 +1,12 @@
 import { getBackendMode } from '../shared/constants.js';
-import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission, syncSubmissionBatch, getDifficultyRewards, getRewardPreview } from '../api/hunterApiClient.js';
+import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission, syncSubmissionBatch, getDifficultyRewards, getRewardPreview, getDailyQuest } from '../api/hunterApiClient.js';
 
 import { setCachedProfile } from '../storage/profileCache.js';
 import { createArchitectOnboarding } from './architectOnboarding.js';
 import { createSupportReminder } from './supportReminder.js';
 import { isReminderPage } from '../shared/reminderPolicy.js';
 import { createSubmissionRegistry, createSharedStatusLookup, createSyncBatcher } from './submissionRegistry.js';
+import { createDailyQuestStore } from './dailyQuest.js';
 
 console.log("Hunter System: Service Worker loaded.");
 
@@ -36,6 +37,11 @@ const sharedStatus = createSharedStatusLookup(async (handle, oldestId) => {
     return rows;
 });
 const batchSync = createSyncBatcher(syncSubmissionBatch, syncSubmission);
+const dailyQuests = createDailyQuestStore({
+    storage: chrome.storage.local,
+    withLock: (name, fn) => navigator.locks.request(name, fn),
+    requestQuest: getDailyQuest
+});
 const difficultyChecks = new Map();
 const profileRequests = new Map();
 async function trackerProfile(mode, handle) {
@@ -208,8 +214,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         getRewardPreview(request.handle, request.contest, request.index).then(sendResponse);
         return true;
     }
+    if (request.type === 'GET_DAILY_QUEST') {
+        const handle = String(request.handle || '').toLowerCase();
+        if (!/^[a-z0-9_.-]{1,24}$/.test(handle)) { sendResponse(null); return; }
+        getBackendMode().then(mode => request.mode === mode ? dailyQuests.get(mode, handle) : null).then(sendResponse, () => sendResponse(null));
+        return true;
+    }
     if (request.type === 'SYNC_SUBMISSION') {
-        getBackendMode().then(mode => batchSync(mode, request.handle, request.id)).then(sendResponse, () => sendResponse({ ok: false, reason: 'UNREACHABLE' }));
+        getBackendMode().then(async mode => {
+            const result = await batchSync(mode, request.handle, request.id);
+            // Reuse the existing authoritative receipt. No additional engine
+            // calls or reward mutations for daily quest completion.
+            if (result?.ok && request.questIntent) {
+                await dailyQuests.noteVerified(mode, request.handle, { ...request.questIntent, id: request.id }, result.data).catch(() => {});
+            }
+            return result;
+        }).then(sendResponse, () => sendResponse({ ok: false, reason: 'UNREACHABLE' }));
         return true;
     }
     if (request.type === 'GET_HUNTER') {
