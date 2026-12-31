@@ -3,9 +3,34 @@ import { CF_VERDICT_MAPPING } from '../shared/constants.js';
 import { getCachedProfile, setCachedProfile } from '../storage/profileCache.js';
 import { scrapeLoggedInHandle } from './scrapers/profileScraper.js';
 import { scrapeProblem } from './scrapers/problemScraper.js';
-import { showSystemWindow, checkMilestones } from './hud/systemWindows.js';
+import { showSystemWindow, dismissSystemWindow, checkMilestones } from './hud/systemWindows.js';
 
 const storageKey = 'cfHunter.submission.v1';
+const sharedAvailable = () => !!chrome.storage?.local;
+const sendTracker = (type, handle, fields = {}) => chrome.runtime.sendMessage({ type, handle, ...fields });
+const localToken = intent => intent.token || (intent.id ? 'row:' + intent.id : intent.started + ':' + intent.contest + ':' + intent.index);
+const isVisible = () => !document.hidden;
+const renderedNotices = new Map();
+function renderSharedNotice(notice, handle) {
+    if (!notice || !isVisible() || notice.handle !== handle) return;
+    const signature = JSON.stringify(notice);
+    if (renderedNotices.get(notice.key) === signature) return;
+    renderedNotices.set(notice.key, signature);
+    showSystemWindow(notice.title, notice.message, {
+        ...notice.options, key: notice.key,
+        onAcknowledge: () => sendTracker('TRACKER_ACK', handle, { key: notice.key }).catch(() => {})
+    });
+}
+function publishNotice(intent, phase, title, message, options) {
+    if (!sharedAvailable()) return showSystemWindow(title, message, options);
+    const notice = { key: options.key, phase, title, message, options };
+    sendTracker('TRACKER_PUBLISH', intent.handle, { notice })
+        .then(ok => { if (!ok && isVisible()) showSystemWindow(title, message, options); })
+        .catch(() => { if (isVisible()) showSystemWindow(title, message, options); });
+    // The durable registry decides if a dismissed estimate needs correction.
+    return true;
+}
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const pendingLookups = new WeakMap();
 const rowSelector = 'tr[data-submission-id]';
@@ -134,25 +159,38 @@ function primeRewardPreview(handle, displayHandle) {
     }).catch(() => {});
 }
 
-function readStoredIntent() {
-    try { return JSON.parse(sessionStorage.getItem(storageKey) || 'null'); }
-    catch { return null; }
+function readStoredIntents() {
+    try {
+        const data = JSON.parse(sessionStorage.getItem(storageKey) || 'null');
+        return Array.isArray(data) ? data : data ? [data] : [];
+    } catch { return []; }
 }
 
 function sameIntent(a, b) {
     return a && b && a.handle === b.handle &&
-        (a.id && b.id ? a.id === b.id : a.started === b.started);
+        (a.id && b.id ? a.id === b.id : sharedAvailable() ? localToken(a) === localToken(b) : a.started === b.started);
 }
 
 function saveIntent(intent, replace = false) {
-    const previous = readStoredIntent();
-    if (replace || !previous || sameIntent(previous, intent)) {
-        sessionStorage.setItem(storageKey, JSON.stringify(intent));
+    if (!sharedAvailable()) {
+        // Graceful single-tab fallback if extension storage is unavailable.
+        const previous = readStoredIntents()[0];
+        if (replace || !previous || sameIntent(previous, intent)) sessionStorage.setItem(storageKey, JSON.stringify(intent));
+        return;
     }
+    intent.token ||= localToken(intent);
+    const intents = readStoredIntents().filter(previous => !sameIntent(previous, intent));
+    intents.push({ ...intent });
+    try { sessionStorage.setItem(storageKey, JSON.stringify(intents)); } catch {}
+    sendTracker('TRACKER_SAVE', intent.handle, { intent: { ...intent } }).catch(() => {});
 }
 
 function clearIntent(intent) {
-    if (sameIntent(readStoredIntent(), intent)) sessionStorage.removeItem(storageKey);
+    intent.finished = true;
+    const remaining = readStoredIntents().filter(previous => !sameIntent(previous, intent));
+    if (remaining.length) sessionStorage.setItem(storageKey, JSON.stringify(remaining));
+    else sessionStorage.removeItem(storageKey);
+    if (sharedAvailable()) sendTracker('TRACKER_FINISH', intent.handle, { intent: { ...intent } }).catch(() => {});
 }
 
 // Codeforces can replace a verdict span, modify its class, change its text
@@ -188,7 +226,7 @@ function rememberForm(handle, launch) {
         const combined = form.elements.namedItem('submittedProblemCode')?.value?.trim().match(/^(\d+)([A-Z]\w*)$/i);
         const index = combined?.[2]?.toUpperCase() || form.elements.namedItem('submittedProblemIndex')?.value || location.pathname.match(/\/problem\/(?:\d+\/)?([A-Z]\w*)\/?$/i)?.[1];
         const intent = {
-            handle, started: Date.now(), contest: combined?.[1] || form.elements.namedItem('contestId')?.value || path?.[1] || path?.[2],
+            handle, ...(sharedAvailable() ? { token: crypto.randomUUID() } : {}), started: Date.now(), contest: combined?.[1] || form.elements.namedItem('contestId')?.value || path?.[1] || path?.[2],
             index, rating: scrapeProblem().rating,
             afterId: statusRows().reduce((max, row) => Math.max(max, rowId(row) || 0), 0)
         };
@@ -239,7 +277,11 @@ function isPendingRow(row) {
         /^(?:in queue|queued|testing|running|judging|pretests passed)\b/i.test((node.innerText || node.textContent || '').trim()));
 }
 
-async function recentSubmissions(handle) {
+async function recentSubmissions(handle, oldestId) {
+    if (sharedAvailable()) {
+        const rows = await sendTracker('TRACKER_RECENT', handle, { oldestId });
+        return Array.isArray(rows) ? rows : [];
+    }
     const url = new URL('/api/user.status', location.origin);
     url.search = new URLSearchParams({ handle, from: 1, count: 12 });
     const response = await fetch(url, { signal: AbortSignal.timeout(6000) });
@@ -256,6 +298,22 @@ export function awaitVerdict(intent, allowNewFinal = false) {
         let deadline;
         let domTimer;
         let disconnect = () => {};
+        let binding = false;
+        const rejectedBindings = new Set();
+        const bind = (id, callback) => {
+            if (done || binding || rejectedBindings.has(id)) return;
+            if (!sharedAvailable()) { intent.id = id; saveIntent(intent); callback(); return; }
+            binding = true;
+            const candidate = { ...intent, id, token: localToken(intent) };
+            sendTracker('TRACKER_SAVE', intent.handle, { intent: candidate, bind: true }).then(ok => {
+                binding = false;
+                if (done) return;
+                if (!ok) { rejectedBindings.add(id); return; }
+                Object.assign(intent, candidate);
+                saveIntent(intent);
+                callback();
+            }).catch(() => { binding = false; });
+        };
         const finish = verdict => {
             if (done) return;
             done = true;
@@ -271,13 +329,13 @@ export function awaitVerdict(intent, allowNewFinal = false) {
                 // Bind only an owned matching new/pending submission, never
                 // an arbitrary old final row in status history.
                 const row = statusRows()
-                    .filter(row => rowId(row) && rowId(row) > (intent.afterId || 0) &&
+                    .filter(row => rowId(row) && !rejectedBindings.has(rowId(row)) && rowId(row) > (intent.afterId || 0) &&
                         ownsRow(row, intent.handle) && matchesProblemRow(row, intent) &&
                         (isPendingRow(row) || (allowNewFinal || intent.afterId > 0) && readVerdict(row)))
                     .sort((a, b) => rowId(b) - rowId(a))[0];
                 if (row) {
-                    intent.id = rowId(row);
-                    saveIntent(intent);
+                    bind(rowId(row), inspectDOM);
+                    return;
                 }
             }
             if (!intent.id) return;
@@ -290,25 +348,25 @@ export function awaitVerdict(intent, allowNewFinal = false) {
             if (done) return;
             inspectDOM();
             if (done) return;
-            const lookup = recentSubmissions(intent.handle).catch(() => []);
+            const lookup = recentSubmissions(intent.handle, intent.id).catch(() => []);
             pendingLookups.set(intent, lookup);
             const rows = await lookup;
             if (done) return;
-            const sub = intent.id ? rows.find(s => s.id === intent.id) : matchSubmission(rows, intent);
-            if (sub) {
-                intent.id = sub.id;
+            const sub = intent.id ? rows.find(s => s.id === intent.id) :
+                matchSubmission(rows.filter(row => !rejectedBindings.has(row.id)), intent);
+            const apply = () => {
                 fillProblem(intent, sub.problem);
                 if (Number.isFinite(sub.problem?.rating)) intent.rating = sub.problem.rating;
                 else if (sub.problem && !Number.isFinite(intent.rating)) intent.unrated = true;
                 saveIntent(intent);
                 inspectDOM();
-                if (done) return;
-                if (sub.verdict && !pendingCodes.has(sub.verdict)) {
-                    finish(sub.verdict);
-                    return;
-                }
+                if (!done && sub.verdict && !pendingCodes.has(sub.verdict)) finish(sub.verdict);
+            };
+            if (sub) {
+                if (!intent.id) bind(sub.id, apply);
+                else apply();
             }
-            apiTimer = setTimeout(poll, intent.id ? 12000 : 4000);
+            if (!done) apiTimer = setTimeout(poll, intent.id ? 12000 : 4000);
         };
         disconnect = watchJudging(inspectDOM);
         deadline = setTimeout(() => finish(null), 360000);
@@ -321,6 +379,7 @@ export function awaitVerdict(intent, allowNewFinal = false) {
 }
 
 async function claim(intent, phase) {
+    if (sharedAvailable()) return true;
     return chrome.runtime.sendMessage({ type: 'CLAIM_NOTIFICATION', handle: intent.handle, id: intent.id, phase });
 }
 
@@ -356,7 +415,7 @@ async function track(intent, displayHandle, allowNewFinal) {
                 Object.assign(options, { xp: estimate, detail: input.alreadySolved ? 'Previously defeated' : 'Estimated' });
             }
             if (await claim(intent, 'verdict')) {
-                showSystemWindow(theme.text, message, options);
+                publishNotice(intent, 'verdict', theme.text, message, options);
                 if (estimate !== null) intent.predictedXP = estimate;
                 else {
                     // No problem-opening snapshot (e.g. status page opened
@@ -364,7 +423,7 @@ async function track(intent, displayHandle, allowNewFinal) {
                     // estimate from the live submission metadata if possible.
                     // Reuse any in-flight lookup rather than issuing a second
                     // Codeforces request for a verdict we have just observed.
-                    const metadata = pendingLookups.get(intent) || recentSubmissions(intent.handle).catch(() => []);
+                    const metadata = pendingLookups.get(intent) || recentSubmissions(intent.handle, intent.id).catch(() => []);
                     Promise.all([profilePromise, metadata]).then(([profile, rows]) => {
                         if (receiptSettled) return;
                         const submission = rows.find(row => row.id === intent.id);
@@ -378,7 +437,7 @@ async function track(intent, displayHandle, allowNewFinal) {
                             unrated: problem.rating === undefined || problem.rating === null
                         });
                         if (xp === null) return;
-                        const result = showSystemWindow(theme.text, '+' + xp + ' XP',
+                        const result = publishNotice(intent, 'verdict', theme.text, '+' + xp + ' XP',
                             { ...options, xp, detail: input.alreadySolved ? 'Previously defeated' : 'Estimated' });
                         if (result !== null) {
                             intent.predictedXP = xp;
@@ -388,7 +447,7 @@ async function track(intent, displayHandle, allowNewFinal) {
                 }
             }
         } else if (await claim(intent, 'verdict')) {
-            showSystemWindow(theme.text, message, options);
+            publishNotice(intent, 'verdict', theme.text, message, options);
         }
         intent.verdict = verdict;
         saveIntent(intent);
@@ -405,47 +464,47 @@ async function track(intent, displayHandle, allowNewFinal) {
                     saveRewardPreview(intent, { alreadySolved: true });
                     const actual = Number(receipt.xp);
                     if (announce) {
-                        const result = showSystemWindow(CF_VERDICT_MAPPING.OK.text,
+                        const result = publishNotice(intent, 'verified', CF_VERDICT_MAPPING.OK.text,
                             actual ? '+' + actual + ' XP' : 'Previously defeated · +0 XP',
                             { ...noticeOptions, xp: actual, color: CF_VERDICT_MAPPING.OK.color,
-                                detail: actual ? 'Reward confirmed · first solve' : 'Previously defeated' });
+                                detail: actual ? (receipt.difficultyPending ? 'Difficulty pending · guaranteed XP' : 'Reward confirmed · first solve') : 'Previously defeated' });
                         // Do not reopen an acknowledged estimate if it was
                         // correct. If it was wrong, the correction matters.
-                        if (result === null && Number.isFinite(intent.predictedXP) && intent.predictedXP !== actual) {
+                        if (!sharedAvailable() && result === null && Number.isFinite(intent.predictedXP) && intent.predictedXP !== actual) {
                             showSystemWindow('XP CORRECTION', actual ? 'Reward adjusted from +' + intent.predictedXP + ' XP' : 'Previously defeated · estimated XP does not count',
                                 { ...noticeOptions, key: noticeOptions.key + '-correction', xp: actual });
                         }
                     }
                 } else if (announce && intent.verdict === 'OK') {
-                    const result = showSystemWindow('VERDICT UPDATED', 'No XP earned.', { ...noticeOptions, color: 'var(--sys-color-danger)' });
-                    if (result === null && intent.predictedXP > 0) {
+                    const result = publishNotice(intent, 'verified', 'VERDICT UPDATED', 'No XP earned.', { ...noticeOptions, color: 'var(--sys-color-danger)' });
+                    if (!sharedAvailable() && result === null && intent.predictedXP > 0) {
                         showSystemWindow('XP CORRECTION', 'Verdict changed · estimated XP does not count',
                             { ...noticeOptions, key: noticeOptions.key + '-correction', xp: 0, color: 'var(--sys-color-danger)' });
                     }
                 }
-                const fresh = await chrome.runtime.sendMessage({ type: 'GET_HUNTER', handle: intent.handle });
+                const fresh = await chrome.runtime.sendMessage({ type: sharedAvailable() ? 'TRACKER_PROFILE' : 'GET_HUNTER', handle: intent.handle });
                 if (fresh?.ok) {
-                    if (announce) profilePromise.then(previous => checkMilestones(previous, fresh.data)).catch(() => {});
+                    if (announce && (!sharedAvailable() || isVisible())) profilePromise.then(previous => checkMilestones(previous, fresh.data)).catch(() => {});
                     await setCachedProfile(displayHandle, fresh.data);
                 }
             } else {
-                showSystemWindow('REWARD STATUS', 'Submission outside recent verification history.', noticeOptions);
+                publishNotice(intent, 'verified', 'REWARD STATUS', 'Submission outside recent verification history.', noticeOptions);
             }
             clearIntent(intent);
             return;
         }
         if (response?.reason === 'NOT_FOUND') {
             receiptSettled = true;
-            showSystemWindow('HUNTER SYNC', 'Open your Hunter profile to register or check your backend connection.', noticeOptions);
+            publishNotice(intent, 'verified', 'HUNTER SYNC', 'Open your Hunter profile to register or check your backend connection.', noticeOptions);
             clearIntent(intent);
             return;
         }
     }
     if (intent.verdict === 'OK' && Number.isFinite(intent.predictedXP)) {
-        showSystemWindow(CF_VERDICT_MAPPING.OK.text, '+' + intent.predictedXP + ' XP',
+        publishNotice(intent, 'verdict', CF_VERDICT_MAPPING.OK.text, '+' + intent.predictedXP + ' XP',
             { ...noticeOptions, xp: intent.predictedXP, detail: 'Estimated · sync pending', color: CF_VERDICT_MAPPING.OK.color });
     } else {
-        showSystemWindow('SYNC PENDING', 'Verification will retry on your next Codeforces page.', noticeOptions);
+        publishNotice(intent, 'verdict', 'SYNC PENDING', 'Verification will retry on your next Codeforces page.', noticeOptions);
     }
 }
 
@@ -457,7 +516,8 @@ export function startSubmissionTracker() {
     const observedIds = new Set();
 
     const launch = (intent, allowNewFinal = false) => {
-        if (intent.id && (observedIds.has(intent.id) || [...active].some(current => current.id === intent.id))) return;
+        if (sharedAvailable()) intent.token ||= localToken(intent);
+        if ([...active].some(current => sameIntent(current, intent)) || (intent.id && observedIds.has(intent.id))) return;
         active.add(intent);
         if (intent.id) observedIds.add(intent.id);
         saveIntent(intent, true);
@@ -465,8 +525,13 @@ export function startSubmissionTracker() {
             .catch(err => console.warn('Hunter submission sync deferred', err.message))
             .finally(() => {
                 active.delete(intent);
-                if (intent.id) observedIds.add(intent.id);
-                scanPending();
+                if (intent.id) {
+                    if (intent.finished || !sharedAvailable()) observedIds.add(intent.id);
+                    else observedIds.delete(intent.id);
+                }
+                // A timed-out shared tracker is retried by the next registry
+                // tick rather than an immediate loop on an unavailable API.
+                if (!sharedAvailable() || intent.finished) scanPending();
             });
     };
 
@@ -487,8 +552,10 @@ export function startSubmissionTracker() {
     };
 
     rememberForm(handle, launch);
-    const intent = readStoredIntent();
-    const pending = intent && intent.handle === handle && Date.now() - intent.started <= 86400000;
+    const stored = readStoredIntents().filter(intent => intent.handle === handle &&
+        Date.now() - intent.started <= (sharedAvailable() ? 30 * 86400000 : 86400000));
+    const intent = stored[0];
+    const pending = !!intent;
     // Do not re-check an in-flight submission on the result page and count
     // that exact AC as an earlier solve. The original snapshot is retained.
     const pageProblem = problemPath(location.pathname);
@@ -497,9 +564,35 @@ export function startSubmissionTracker() {
         primeRewardPreview(handle, displayHandle);
     }
     if (pending) {
-        launch(intent);
+        for (const item of stored) launch(item);
     } else if (sessionStorage.getItem(storageKey)) {
         sessionStorage.removeItem(storageKey);
+    }
+
+    if (sharedAvailable()) {
+        let recovering = false;
+        const recover = async () => {
+            if (!isVisible() || recovering) return;
+            recovering = true;
+            try {
+                const state = await sendTracker('TRACKER_LIST', handle, { checkDifficulty: true });
+                for (const item of state?.intents || []) {
+                    if (!item.finished) launch(item);
+                }
+                for (const notice of state?.notices || []) renderSharedNotice(notice, handle);
+            } catch {}
+            finally { recovering = false; }
+        };
+        chrome.runtime.onMessage.addListener(message => {
+            if (message.type === 'TRACKER_NOTICE') renderSharedNotice(message.notice, handle);
+            if (message.type === 'TRACKER_DISMISS' && message.handle === handle) { renderedNotices.delete(message.key); dismissSystemWindow(message.key); }
+        });
+        document.addEventListener('visibilitychange', recover);
+        window.addEventListener('focus', recover);
+        recover();
+        // A lightweight local-state read only; the worker independently
+        // throttles network metadata checks to once every five minutes.
+        setInterval(recover, 4000);
     }
 
     // Keep listening after the first submission; status tables can change

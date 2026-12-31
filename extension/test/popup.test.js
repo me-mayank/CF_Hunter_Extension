@@ -8,6 +8,7 @@ const createWindow = jest.fn();
 const getURL = jest.fn(path => 'chrome-extension://hunter/' + path);
 const event = { addListener: jest.fn() };
 globalThis.chrome = {
+    storage: { local: {} },
     action: { openPopup },
     windows: { create: createWindow },
     runtime: {

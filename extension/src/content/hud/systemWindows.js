@@ -225,14 +225,23 @@ export function showSystemWindow(title, message, options = {}) {
             onClosed: () => {
                 notices.delete(key);
                 if (window.submissionNotice) dismissedSubmissions.add(key);
+                window.onAcknowledge?.();
             }
         });
         notices.set(key, window);
     }
     window.submissionNotice ||= options.submissionNotice === true;
+    if (options.onAcknowledge) window.onAcknowledge = options.onAcknowledge;
     updateNotice(window, title, message, options);
     if (isNew) window.open();
     return window;
+}
+
+export function dismissSystemWindow(key) {
+    const window = notices.get(key);
+    if (!window) return;
+    window.onAcknowledge = null;
+    window.close();
 }
 
 export function getMilestones(oldProfile, newProfile) {
