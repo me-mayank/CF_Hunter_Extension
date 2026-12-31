@@ -21,7 +21,9 @@ async function fetchWithColdStartDetection(url, options = {}) {
         } else if (response.status === 429) {
             return { ok: false, reason: 'RATE_LIMITED' };
         } else {
-            return { ok: false, reason: 'SERVER_ERROR', status: response.status };
+            const retryAfter = Number(response.headers?.get?.('Retry-After'));
+            return { ok: false, reason: 'SERVER_ERROR', status: response.status,
+                ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfter } : {}) };
         }
     } catch (error) {
         return { ok: false, reason: 'UNREACHABLE', error: error.message };

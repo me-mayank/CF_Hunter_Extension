@@ -8,6 +8,10 @@ the button; its layout and open/hidden state use the existing workspace.
 
 - A quest contains up to three unsolved-by-checkpoint, rated problems near the
   user's current Codeforces rating, with direct Codeforces problem links.
+  ACD Ladders is the primary catalogue, Codeforces is the fallback. The
+  backend prefers constructive algorithms, math, and number theory without
+  revealing tags as solution hints. New assignments must be 800–2500; an
+  already saved legacy quest remains intact until local midnight.
 - Store only the current local-day quest under
   `hunter-daily-quest/<backend mode>/<lowercase handle>` in
   `chrome.storage.local`. Tabs and the service worker share the same saved
@@ -27,3 +31,8 @@ the button; its layout and open/hidden state use the existing workspace.
   cannot generate a quest; the latter can initialize their profile through
   the existing analysis flow.
 - Deploy the new engine before publishing the extension.
+
+The projection uses an equal, proportional action column (104–136px on
+ordinary layouts), 40px-high ENGAGE actions with 14px text, and a compact
+secondary CLOSE button rather than a full-width footer. At narrow viewports
+the controls wrap below their target without overflowing the glass panel.

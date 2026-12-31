@@ -9,7 +9,7 @@ import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
 import { getInfoDefinition, getInfoId } from './infoCatalog.js';
 import { isReminderPage, isReminderProblemRoute, SUPPORT_URL, REVIEW_URL } from '../../shared/reminderPolicy.js';
 import { workspaceRecords, rememberWorkspaceWindow, forgetWorkspaceWindow, rememberDismissedSubmission, wasSubmissionDismissed } from '../../storage/workspaceState.js';
-import { dailyQuestKey, currentQuestRecord, localQuestDate, validQuestProblem } from '../../storage/dailyQuest.js';
+import { dailyQuestKey, currentQuestRecord, localQuestDate, validStoredQuestProblem } from '../../storage/dailyQuest.js';
 import { alignSystemBadge } from './hudRoot.js';
 
 const notices = new Map();
@@ -20,6 +20,7 @@ let nextNoticeId = 0;
 let reminderWindow = null;
 
 function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, footerLabel = 'ACKNOWLEDGE' }) {
+    const quest = workspaceId === 'daily-quest';
     // Use the actual HUD shell, not a second approximation of its visual style.
     ensureSystemFont();
     const frame = new SystemFrame({ compact: true });
@@ -116,20 +117,49 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
             .quest-progress { height:5px; background:var(--sys-frame-secondary); margin:0 0 14px; overflow:hidden; }
             .quest-progress > div { height:100%; background:var(--sys-glow); box-shadow:0 0 10px var(--sys-glow); }
             .quest-progress.complete > div { background:var(--sys-color-level); }
-            .quest-list { display:grid; gap:9px; }
+            .quest-list { display:grid; gap:10px; }
+            /* A consistent medium action column: 40px controls on breathing
+               72px+ rows, not tiny text-sized buttons or stretched bars. */
             .quest-row {
-                display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
-                gap:10px; border:1px solid var(--sys-frame-secondary); border-left:2px solid var(--sys-glow);
-                padding:11px; background:rgba(157,0,255,.065);
+                display:grid; grid-template-columns:minmax(0,1fr) clamp(104px, 25%, 136px); align-items:center;
+                gap:14px; border:1px solid var(--sys-frame-secondary); border-left:2px solid var(--sys-glow);
+                min-height:72px; padding:12px 14px; background:rgba(157,0,255,.065);
             }
             .quest-row.complete { border-left-color:var(--sys-color-level); background:rgba(88,242,126,.045); }
-            .quest-name { color:var(--sys-text); font:700 15px/1.4 var(--sys-font-primary); overflow-wrap:anywhere; }
-            .quest-meta { color:var(--sys-text-label); font-size:12px; margin-top:3px; }
-            .quest-row a.system-action { width:auto; padding:6px 10px; min-height:34px; font-size:12px; letter-spacing:.5px; }
-            .quest-cleared { font-size:12px; color:var(--sys-color-level); white-space:nowrap; }
-            .quest-note { margin:12px 0 0; color:var(--sys-text-label); font-size:13px; }
+            .quest-name { color:var(--sys-text); font:700 16px/1.4 var(--sys-font-primary); overflow-wrap:anywhere; }
+            .quest-meta { color:var(--sys-text-label); font-size:13px; margin-top:4px; }
+            .quest-row .system-action.quest-engage {
+                width:100%; min-height:40px; padding:8px 12px;
+                font:600 14px/1.25 var(--sys-font-secondary); letter-spacing:.65px;
+            }
+            .quest-row .quest-engage::before { background-color:var(--sys-glow); }
+            .quest-row .quest-engage::after {
+                background:linear-gradient(135deg, rgba(95,39,152,.58), var(--sys-frame-dark));
+            }
+            .quest-cleared {
+                display:flex; align-items:center; justify-content:center; min-height:40px;
+                font:600 13px/1.25 var(--sys-font-secondary); color:var(--sys-color-level);
+                letter-spacing:.35px; text-align:center; white-space:nowrap;
+            }
+            .quest-note { margin:14px 0 0; color:var(--sys-text-label); font-size:13px; }
             .quest-status { color:var(--sys-text-label); margin:8px 0 12px; text-align:center; }
-            .quest-retry { max-width:220px; margin:10px auto 2px; }
+            .quest-status-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin:14px 0 2px; }
+            .quest-status-actions .system-action {
+                width:auto; min-width:min(116px,100%); max-width:100%; min-height:40px;
+                padding:8px 16px; font:600 14px/1.25 var(--sys-font-secondary); letter-spacing:.65px;
+            }
+            .quest-status-actions .quest-profile { min-width:min(200px,100%); }
+            .window-footer.quest-footer { justify-content:flex-end; margin-top:16px; padding-top:12px; }
+            .quest-footer .system-action {
+                width:min(144px,100%); min-height:40px; padding:8px 14px;
+                font:400 14px/1.25 var(--sys-font-secondary); letter-spacing:.65px; color:var(--sys-text-label);
+            }
+            .quest-footer .system-action::before { background-color:var(--sys-frame-secondary); }
+            .quest-footer .system-action:hover::before, .quest-footer .system-action:focus-visible::before { background-color:var(--sys-glow); }
+            @media(max-width:360px) {
+                .quest-row { grid-template-columns:minmax(0, 1fr); gap:10px; padding:10px; }
+                .quest-row .system-action.quest-engage, .quest-cleared { width:min(136px,100%); justify-self:end; }
+            }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
                 padding-top:12px; border-top:var(--sys-border-inner) solid var(--sys-frame-secondary);
@@ -188,7 +218,7 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
         </style>
         <div id="header"></div>
         <div class="body ${info ? 'info' : 'notice'}"></div>
-        <div class="window-footer"><button class="acknowledge system-action" type="button">${footerLabel}</button></div>`;
+        <div class="window-footer${quest ? ' quest-footer' : ''}"><button class="acknowledge system-action" type="button">${footerLabel}</button></div>`;
     shadow.querySelector('.acknowledge').onclick = close;
     let explanation = getInfoDefinition('SYSTEM REWARD');
     const header = new SystemHeader(title, {
@@ -560,7 +590,7 @@ export function registerDailyQuests({ mode, handle } = {}) {
     const render = () => {
         const current = currentQuestRecord(record);
         const quest = current?.quest;
-        const problems = Array.isArray(quest?.problems) ? quest.problems.filter(validQuestProblem) : [];
+        const problems = Array.isArray(quest?.problems) ? quest.problems.filter(validStoredQuestProblem) : [];
         const done = problems.filter(p => p.completedAt).length;
         const complete = problems.length > 0 && done === problems.length;
         launcher.textContent = problems.length ? 'QUEST ' + done + '/' + problems.length : 'QUEST';
@@ -577,17 +607,19 @@ export function registerDailyQuests({ mode, handle } = {}) {
             if (!loading && current?.retryAt > Date.now()) {
                 content.appendChild(elem('p', 'quest-note', 'Next retry available at ' + new Date(current.retryAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) + '.'));
             }
+            const actions = elem('div', 'quest-status-actions');
             if (current?.reason === 'HUNTER_NOT_READY') {
-                const profile = elem('a', 'system-action', 'OPEN HUNTER PROFILE');
+                const profile = elem('a', 'system-action quest-profile', 'OPEN HUNTER PROFILE');
                 profile.href = 'https://codeforces.com/profile/' + encodeURIComponent(handle);
-                content.appendChild(profile);
+                actions.appendChild(profile);
             }
             if (!loading) {
                 const retry = elem('button', 'system-action quest-retry', 'RETRY');
                 retry.type = 'button';
                 retry.onclick = load;
-                content.appendChild(retry);
+                actions.appendChild(retry);
             }
+            if (actions.children.length) content.appendChild(actions);
             return;
         }
         const overview = elem('div', 'quest-overview');
@@ -613,7 +645,7 @@ export function registerDailyQuests({ mode, handle } = {}) {
             row.appendChild(summary);
             if (problem.completedAt) row.appendChild(elem('span', 'quest-cleared', '✓ CLEARED'));
             else {
-                const link = elem('a', 'system-action', 'ENGAGE');
+                const link = elem('a', 'system-action quest-engage', 'ENGAGE');
                 link.href = 'https://codeforces.com/problemset/problem/' + problem.contestId + '/' + encodeURIComponent(problem.index);
                 link.target = '_blank';
                 link.rel = 'noopener noreferrer';

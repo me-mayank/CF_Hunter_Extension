@@ -232,6 +232,12 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         const list = body.children.find(node => node.className === 'quest-list');
         expect(list.children[0].children[0].children[0].textContent).toBe('<b>Practice</b>');
         expect(list.children[0].children[1].href).toBe('https://codeforces.com/problemset/problem/123/A1');
+        expect(list.children[0].children[1].className).toBe('system-action quest-engage');
+        const shell = panel.children[0].shadowRoot.innerHTML;
+        expect(shell).toContain('window-footer quest-footer');
+        expect(shell).toContain('grid-template-columns:minmax(0,1fr) clamp(104px, 25%, 136px)');
+        expect(shell).toContain('width:min(144px,100%); min-height:40px');
+        expect(shell).toContain('@media(max-width:360px)');
         drag(panel, headerOf({ panel }).grip, 720, 330);
         const original = position(panel);
         expect(state(first.store).records).toEqual([expect.objectContaining({ id: 'daily-quest', kind: 'quest' })]);

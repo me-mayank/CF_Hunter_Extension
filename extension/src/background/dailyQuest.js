@@ -5,6 +5,9 @@ const validQuest = (data, date) => data?.date === date &&
     new Set(data.problems.map(p => p.contestId + ':' + p.index)).size === data.problems.length;
 const pendingBackoff = 90_000;
 const retryDelay = result => {
+    if (result?.status === 503 && Number.isFinite(result.retryAfter) && result.retryAfter > 0) {
+        return Math.max(60_000, Math.min(3600_000, result.retryAfter * 1000));
+    }
     if (result?.reason === 'NOT_FOUND' || result?.status === 409 || result?.status === 503) return 5 * 60_000;
     if (result?.reason === 'RATE_LIMITED') return 15 * 60_000;
     return 2 * 60_000;

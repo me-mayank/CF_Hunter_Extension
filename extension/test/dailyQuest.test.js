@@ -118,3 +118,27 @@ test('invalid payload and duplicate problem IDs are refused; empty eligible list
     expect((await store.get('local', 'hunter')).quest.problems).toEqual([]);
     expect(requestQuest).toHaveBeenCalledTimes(2);
 });
+
+test('rejects new targets above 2500 while retaining already assigned legacy quests until their local day expires', async () => {
+    const { store, data, requestQuest, advance, now } = fixture();
+    const key = dailyQuestKey('local', 'hunter');
+    const today = localQuestDate(now());
+    requestQuest.mockResolvedValueOnce({ ok: true, data: { date: today, problems: [problem(1, 'A', 2600)] } });
+    expect((await store.get('local', 'hunter')).reason).toBe('UNAVAILABLE');
+    data[key] = { date: today, quest: { date: today, problems: [problem(2, 'A', 2600)] } };
+    expect((await store.get('local', 'hunter')).quest.problems[0].rating).toBe(2600);
+    advance(day);
+    expect((await store.get('local', 'hunter')).quest.problems.every(p => p.rating <= 2500)).toBe(true);
+    expect(requestQuest).toHaveBeenCalledTimes(2);
+});
+
+test('honors the shared engine catalogue backoff across reloads', async () => {
+    const { store, requestQuest, advance, now, make } = fixture();
+    requestQuest.mockResolvedValueOnce({ ok: false, status: 503, retryAfter: 1800 });
+    expect((await store.get('local', 'hunter')).retryAt).toBe(now() + 1800000);
+    advance(300000);
+    expect((await make().get('local', 'hunter')).reason).toBe('UNAVAILABLE');
+    expect(requestQuest).toHaveBeenCalledTimes(1);
+    advance(1500000);
+    expect((await make().get('local', 'hunter')).quest.problems).toHaveLength(3);
+});
