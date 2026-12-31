@@ -32,7 +32,12 @@ the button; its layout and open/hidden state use the existing workspace.
   the existing analysis flow.
 - Deploy the new engine before publishing the extension.
 
-The projection uses an equal, proportional action column (104–136px on
-ordinary layouts), 40px-high ENGAGE actions with 14px text, and a compact
-secondary CLOSE button rather than a full-width footer. At narrow viewports
-the controls wrap below their target without overflowing the glass panel.
+The projection retains the original SYSTEM glass, purple/cyan frame, shared
+colour tokens, font and drag/close behaviour. Its interior is an objective
+ledger: aligned check markers, problem names and difficulty, per-target
+[0/1] or [1/1] indicators, and compact ENGAGE actions (104–124px wide,
+38px high). A segmented progress meter shows the number of cleared
+objectives; green denotes completion. A centred secondary CLOSE button
+remains outside the scrolling content. On narrow screens actions wrap below
+their target without overflowing the panel. No quest data or XP logic changes
+are required for the presentation.

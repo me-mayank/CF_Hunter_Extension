@@ -111,37 +111,76 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
             .reminder-status:empty { display:none; }
             .reminder-status { font-size:12px; color:var(--sys-color-warning); }
             .reminder-snooze:disabled { opacity:.6; cursor:wait; }
-            .quest-overview { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:8px; color:var(--sys-text-label); }
-            .quest-count { color:var(--sys-text-violet); font-size:18px; }
-            .quest-count.complete { color:var(--sys-color-level); }
-            .quest-progress { height:5px; background:var(--sys-frame-secondary); margin:0 0 14px; overflow:hidden; }
-            .quest-progress > div { height:100%; background:var(--sys-glow); box-shadow:0 0 10px var(--sys-glow); }
-            .quest-progress.complete > div { background:var(--sys-color-level); }
-            .quest-list { display:grid; gap:10px; }
-            /* A consistent medium action column: 40px controls on breathing
-               72px+ rows, not tiny text-sized buttons or stretched bars. */
-            .quest-row {
-                display:grid; grid-template-columns:minmax(0,1fr) clamp(104px, 25%, 136px); align-items:center;
-                gap:14px; border:1px solid var(--sys-frame-secondary); border-left:2px solid var(--sys-glow);
-                min-height:72px; padding:12px 14px; background:rgba(157,0,255,.065);
+            /* Mission-style objective ledger inside the unchanged SYSTEM glass.
+               All colours, typography and chrome come from the shared palette. */
+            .quest-heading { text-align:center; margin:0 0 20px; }
+            .quest-heading h2 {
+                display:flex; align-items:center; justify-content:center; gap:12px;
+                margin:0; color:var(--sys-text-violet);
+                font:700 17px/1.4 var(--sys-font-primary); letter-spacing:2px;
             }
-            .quest-row.complete { border-left-color:var(--sys-color-level); background:rgba(88,242,126,.045); }
+            .quest-heading h2::before, .quest-heading h2::after {
+                content:''; flex:1; height:1px;
+                background:linear-gradient(90deg, transparent, var(--sys-glow));
+            }
+            .quest-heading h2::after { transform:scaleX(-1); }
+            .quest-date { color:var(--sys-text-label); font-size:12px; letter-spacing:1px; margin-top:4px; }
+            .quest-list {
+                list-style:none; margin:0; padding:0;
+                border-block:1px solid var(--sys-frame-secondary);
+                background:linear-gradient(90deg, var(--sys-glow-subtle), transparent 65%);
+            }
+            .quest-row {
+                display:grid; grid-template-columns:18px minmax(0,1fr) 50px clamp(104px, 23%, 124px);
+                align-items:center; gap:12px; min-height:76px; padding:12px 10px;
+            }
+            .quest-row + .quest-row { border-top:1px solid var(--sys-frame-secondary); }
+            .quest-marker {
+                width:16px; height:16px; border:1px solid var(--sys-glass-border);
+                background:var(--sys-frame-dark); box-shadow:0 0 8px var(--sys-glow-subtle);
+                display:grid; place-items:center;
+            }
+            .quest-row.complete .quest-marker { border-color:var(--sys-color-level); }
+            .quest-row.complete .quest-marker::after {
+                content:''; width:5px; height:9px; border:solid var(--sys-color-level);
+                border-width:0 2px 2px 0; transform:translateY(-1px) rotate(45deg);
+            }
             .quest-name { color:var(--sys-text); font:700 16px/1.4 var(--sys-font-primary); overflow-wrap:anywhere; }
-            .quest-meta { color:var(--sys-text-label); font-size:13px; margin-top:4px; }
+            .quest-meta { color:var(--sys-text-label); font-size:13px; margin-top:3px; }
+            .quest-objective-progress {
+                font:400 16px/1.3 var(--sys-font-secondary); color:var(--sys-text-violet);
+                text-align:center; white-space:nowrap;
+            }
+            .quest-row.complete .quest-objective-progress { color:var(--sys-color-level); }
             .quest-row .system-action.quest-engage {
-                width:100%; min-height:40px; padding:8px 12px;
-                font:600 14px/1.25 var(--sys-font-secondary); letter-spacing:.65px;
+                width:100%; min-height:38px; padding:7px 10px;
+                font:400 14px/1.25 var(--sys-font-secondary); letter-spacing:1px;
             }
             .quest-row .quest-engage::before { background-color:var(--sys-glow); }
             .quest-row .quest-engage::after {
-                background:linear-gradient(135deg, rgba(95,39,152,.58), var(--sys-frame-dark));
+                background:linear-gradient(135deg, var(--sys-glow-subtle), var(--sys-frame-dark));
             }
             .quest-cleared {
-                display:flex; align-items:center; justify-content:center; min-height:40px;
-                font:600 13px/1.25 var(--sys-font-secondary); color:var(--sys-color-level);
-                letter-spacing:.35px; text-align:center; white-space:nowrap;
+                display:flex; align-items:center; justify-content:center; min-height:38px;
+                font:400 13px/1.25 var(--sys-font-secondary); color:var(--sys-color-level);
+                letter-spacing:.65px; text-align:center; white-space:nowrap;
             }
-            .quest-note { margin:14px 0 0; color:var(--sys-text-label); font-size:13px; }
+            .quest-overview {
+                display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between;
+                gap:4px 12px; margin:22px 0 8px; color:var(--sys-text-label);
+                font:400 13px/1.4 var(--sys-font-secondary); letter-spacing:1px;
+            }
+            .quest-count { color:var(--sys-text-violet); font-size:16px; }
+            .quest-count.complete { color:var(--sys-color-level); }
+            .quest-progress { display:flex; gap:4px; height:7px; }
+            .quest-segment {
+                flex:1; min-width:0; border:1px solid var(--sys-frame-secondary);
+                background:var(--sys-frame-dark);
+            }
+            .quest-segment.filled { border-color:var(--sys-glow); background:var(--sys-color-mana); box-shadow:0 0 8px var(--sys-glow-subtle); }
+            .quest-progress.complete .quest-segment.filled { border-color:var(--sys-color-level); background:var(--sys-color-level); }
+            .quest-note { margin:12px 0 0; color:var(--sys-text-label); font-size:13px; text-align:center; }
+            .quest-note.complete { color:var(--sys-color-level); }
             .quest-status { color:var(--sys-text-label); margin:8px 0 12px; text-align:center; }
             .quest-status-actions { display:flex; justify-content:center; flex-wrap:wrap; gap:10px; margin:14px 0 2px; }
             .quest-status-actions .system-action {
@@ -149,16 +188,19 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
                 padding:8px 16px; font:600 14px/1.25 var(--sys-font-secondary); letter-spacing:.65px;
             }
             .quest-status-actions .quest-profile { min-width:min(200px,100%); }
-            .window-footer.quest-footer { justify-content:flex-end; margin-top:16px; padding-top:12px; }
+            .window-footer.quest-footer { justify-content:center; margin-top:16px; padding-top:12px; }
             .quest-footer .system-action {
                 width:min(144px,100%); min-height:40px; padding:8px 14px;
                 font:400 14px/1.25 var(--sys-font-secondary); letter-spacing:.65px; color:var(--sys-text-label);
             }
             .quest-footer .system-action::before { background-color:var(--sys-frame-secondary); }
             .quest-footer .system-action:hover::before, .quest-footer .system-action:focus-visible::before { background-color:var(--sys-glow); }
-            @media(max-width:360px) {
-                .quest-row { grid-template-columns:minmax(0, 1fr); gap:10px; padding:10px; }
-                .quest-row .system-action.quest-engage, .quest-cleared { width:min(136px,100%); justify-self:end; }
+            @media(max-width:480px) {
+                .quest-row { grid-template-columns:18px minmax(0,1fr) 50px; gap:8px; padding:10px 8px; }
+                .quest-row .system-action.quest-engage, .quest-cleared {
+                    grid-column:2 / -1; width:min(124px,100%); justify-self:end;
+                }
+                .quest-heading h2 { font-size:15px; letter-spacing:1px; gap:8px; }
             }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
@@ -622,28 +664,31 @@ export function registerDailyQuests({ mode, handle } = {}) {
             if (actions.children.length) content.appendChild(actions);
             return;
         }
-        const overview = elem('div', 'quest-overview');
-        overview.appendChild(elem('span', '', localQuestDate() + ' · Daily targets'));
-        overview.appendChild(elem('strong', 'quest-count' + (complete ? ' complete' : ''), done + ' / ' + problems.length + ' cleared'));
-        content.appendChild(overview);
-        const progress = elem('div', 'quest-progress' + (complete ? ' complete' : ''));
-        progress.setAttribute('role', 'progressbar');
-        progress.setAttribute('aria-label', 'Daily quest completion');
-        progress.setAttribute('aria-valuemin', '0');
-        progress.setAttribute('aria-valuemax', String(problems.length || 1));
-        progress.setAttribute('aria-valuenow', String(done));
-        const fill = elem('div');
-        fill.style.width = (problems.length ? done / problems.length * 100 : 0) + '%';
-        progress.appendChild(fill);
-        content.appendChild(progress);
-        const list = elem('div', 'quest-list');
+        const heading = elem('div', 'quest-heading');
+        heading.appendChild(elem('h2', '', 'TRAINING OBJECTIVES'));
+        heading.appendChild(elem('div', 'quest-date', localQuestDate()));
+        content.appendChild(heading);
+        if (!problems.length) {
+            content.appendChild(elem('p', 'quest-status', 'No unsolved targets near your rating in the current catalogue. Check again tomorrow.'));
+            return;
+        }
+        const list = elem('ul', 'quest-list');
+        list.setAttribute('role', 'list');
+        list.setAttribute('aria-label', 'Training objectives');
         for (const problem of problems) {
-            const row = elem('div', 'quest-row' + (problem.completedAt ? ' complete' : ''));
+            const cleared = Boolean(problem.completedAt);
+            const row = elem('li', 'quest-row' + (cleared ? ' complete' : ''));
+            const marker = elem('span', 'quest-marker');
+            marker.setAttribute('aria-hidden', 'true');
+            row.appendChild(marker);
             const summary = elem('div');
             summary.appendChild(elem('div', 'quest-name', problem.name));
             summary.appendChild(elem('div', 'quest-meta', problem.contestId + problem.index + ' · Rating ' + problem.rating));
             row.appendChild(summary);
-            if (problem.completedAt) row.appendChild(elem('span', 'quest-cleared', '✓ CLEARED'));
+            const objectiveProgress = elem('span', 'quest-objective-progress', cleared ? '[1/1]' : '[0/1]');
+            objectiveProgress.setAttribute('aria-label', cleared ? 'Objective cleared' : 'Objective pending');
+            row.appendChild(objectiveProgress);
+            if (cleared) row.appendChild(elem('span', 'quest-cleared', 'CLEARED'));
             else {
                 const link = elem('a', 'system-action quest-engage', 'ENGAGE');
                 link.href = 'https://codeforces.com/problemset/problem/' + problem.contestId + '/' + encodeURIComponent(problem.index);
@@ -655,10 +700,26 @@ export function registerDailyQuests({ mode, handle } = {}) {
             list.appendChild(row);
         }
         content.appendChild(list);
-        if (!problems.length) content.appendChild(elem('p', 'quest-status', 'No unsolved targets near your rating in the current catalogue. Check again tomorrow.'));
-        else content.appendChild(elem('p', 'quest-note', complete
-            ? 'DAILY QUEST CLEARED. Your training is complete for today.'
-            : 'Solve the assigned problems to clear the quest. Standard XP rewards apply. Resets at local midnight.'));
+        const overview = elem('div', 'quest-overview');
+        overview.appendChild(elem('span', '', 'QUEST PROGRESS'));
+        overview.appendChild(elem('strong', 'quest-count' + (complete ? ' complete' : ''), done + ' / ' + problems.length + ' CLEARED'));
+        content.appendChild(overview);
+        const progress = elem('div', 'quest-progress' + (complete ? ' complete' : ''));
+        progress.setAttribute('role', 'progressbar');
+        progress.setAttribute('aria-label', 'Daily quest completion');
+        progress.setAttribute('aria-valuemin', '0');
+        progress.setAttribute('aria-valuemax', String(problems.length));
+        progress.setAttribute('aria-valuenow', String(done));
+        for (let i = 0; i < problems.length; i++) {
+            const segment = elem('span', 'quest-segment' + (i < done ? ' filled' : ''));
+            segment.setAttribute('aria-hidden', 'true');
+            progress.appendChild(segment);
+        }
+        content.appendChild(progress);
+        content.appendChild(elem('p', 'quest-note' + (complete ? ' complete' : ''), complete
+            ? 'DAILY QUEST CLEARED. Training complete for today.'
+            : 'Standard XP applies · Resets at local midnight.'));
+
     };
     async function load() {
         if (loading || document.hidden) return;
