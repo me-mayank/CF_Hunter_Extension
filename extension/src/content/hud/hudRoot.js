@@ -1,4 +1,4 @@
-import { bringForward, enableDragging, registerWindow, setWindowOpen, isWindowOpen, isWorkspaceHidden, restoreWorkspace } from './floatingWindow.js';
+import { bringForward, enableDragging, registerWindow, setWindowOpen, toggleMainWindow } from './floatingWindow.js';
 import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { ensureSystemFont } from '../components/sharedStyles.js';
@@ -20,6 +20,7 @@ export function initHUD(pageType) {
     styleTag.textContent = `
         .system-online-badge {
             position: relative;
+            z-index: 2147483000;
             background: rgba(0, 153, 255, 0.1);
             border: 1px solid rgba(0, 153, 255, 0.5);
             border-left: 4px solid #0099ff;
@@ -123,7 +124,10 @@ export function initHUD(pageType) {
     shadow.appendChild(styleTag);
 
     // Create the separate Online Badge
-    const onlineBadge = document.createElement('a');
+    const onlineBadge = document.createElement('button');
+    onlineBadge.type = 'button';
+    onlineBadge.setAttribute('aria-label', 'Toggle SYSTEM window');
+    onlineBadge.setAttribute('aria-expanded', 'false');
     onlineBadge.className = 'system-online-badge';
     const badgeText = document.createElement('span');
     badgeText.textContent = 'SYSTEM';
@@ -142,7 +146,7 @@ export function initHUD(pageType) {
         onlineBadge.style.position = 'fixed';
         onlineBadge.style.bottom = '20px';
         onlineBadge.style.right = '20px';
-        onlineBadge.style.zIndex = '10000';
+        onlineBadge.style.zIndex = '2147483000';
         document.body.appendChild(onlineBadge);
     }
 
@@ -176,22 +180,15 @@ export function initHUD(pageType) {
     frameComponent.appendChild(content);
 
     const savedState = loadHUDState() || { collapsed: false, left: null, top: null };
-    function setVisible(open) {
-        if (open) bringForward(container);
-        return setWindowOpen(container, open);
-    }
-    onlineBadge.onclick = () => {
-        if (isWorkspaceHidden()) {
-            restoreWorkspace();
-            if (!isWindowOpen(container)) setVisible(true);
-        } else {
-            setVisible(!isWindowOpen(container));
-        }
+    onlineBadge.onclick = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleMainWindow(container);
     };
-    document.addEventListener('hunter-system-minimize', () => setVisible(false));
+    document.addEventListener('hunter-system-minimize', () => setWindowOpen(container, false));
 
     // Apply saved position or place it relative to badge
-    if (savedState.left && savedState.top) {
+    if ([savedState.left, savedState.top].every(value => /^-?\d+(?:\.\d+)?px$/.test(value || ''))) {
         container.style.left = savedState.left;
         container.style.top = savedState.top;
         container.style.bottom = 'auto';
@@ -211,6 +208,7 @@ export function initHUD(pageType) {
         main: true,
         positioned: true,
         open: !savedState.collapsed,
+        onVisibilityChange: visible => onlineBadge.setAttribute('aria-expanded', String(visible)),
         onOpenChange: open => {
             savedState.collapsed = !open;
             saveHUDState(savedState);

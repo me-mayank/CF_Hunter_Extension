@@ -1,5 +1,5 @@
 import { translateRank, formatNumber } from '../../shared/terminology.js';
-import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow } from './floatingWindow.js';
+import { bringForward, enableDragging, registerWindow, unregisterWindow, setWindowOpen, isWindowVisible, replayWindow, restoreWorkspace } from './floatingWindow.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { SystemHeader } from '../components/SystemHeader.js';
 import { systemTokens, typography, ensureSystemFont } from '../components/sharedStyles.js';
@@ -13,13 +13,14 @@ const dismissedSubmissions = new Set();
 const infoWindows = new Map();
 let nextNoticeId = 0;
 
-function makeWindow({ title, onClosed, info = false }) {
+function makeWindow({ title, onClosed, info = false, wide = false }) {
     // Use the actual HUD shell, not a second approximation of its visual style.
     ensureSystemFont();
     const frame = new SystemFrame({ compact: true });
     const panel = frame.element;
     panel.className = 'hunter-system-window';
-    panel.style.cssText = 'position:fixed;width:clamp(270px,28vw,380px);max-width:calc(100vw - 24px);max-height:90vh;visibility:hidden;';
+    panel.style.cssText = 'position:fixed;width:' + (wide ? 'min(600px, calc(100vw - 24px))' : 'clamp(270px,28vw,380px)') +
+        ';max-width:calc(100vw - 24px);max-height:90vh;visibility:hidden;';
 
     panel.setAttribute('role', info ? 'dialog' : 'region');
     panel.setAttribute('aria-label', title);
@@ -82,6 +83,20 @@ function makeWindow({ title, onClosed, info = false }) {
             .skill-item dd { margin:0; font-size:12.5px; line-height:1.4; color:var(--sys-text); }
             .skill-guide .guide-note {
                 color:var(--sys-text-label); font-size:12.5px; line-height:1.45;
+            }
+            .architect-note { padding: 6px 8px 10px; line-height: 1.7; }
+            .architect-note p { margin: 0 0 14px; }
+            .architect-note .welcome { font: 700 18px/1.4 var(--sys-font-primary); color: var(--sys-text); letter-spacing: 1px; }
+            .architect-signature { padding: 14px 0 10px; border-top: 1px solid var(--sys-frame-secondary); }
+            .architect-name { font: 700 20px/1.45 var(--sys-font-primary); color: var(--sys-text); }
+            .architect-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
+            .architect-links a {
+                flex: 1 1 120px; min-width: 0; padding: 8px 10px; text-align: center;
+                border: 1px solid var(--sys-frame-secondary); background: rgba(157, 0, 255, .06);
+                color: var(--sys-text-violet); text-decoration: none; font: 14px/1.4 var(--sys-font-secondary);
+            }
+            .architect-links a:hover, .architect-links a:focus-visible {
+                color: var(--sys-text); border-color: var(--sys-glow); outline: none; text-shadow: 0 0 8px var(--sys-glow);
             }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
@@ -284,7 +299,8 @@ export function checkMilestones(oldProfile, newProfile) {
     }
 }
 
-export function showSystemInfo(title, message) {
+export function showSystemInfo(title, message, { wide = false, reveal = false } = {}) {
+    if (reveal) restoreWorkspace();
     const existing = infoWindows.get(title);
     if (existing) {
         bringForward(existing.panel);
@@ -293,6 +309,7 @@ export function showSystemInfo(title, message) {
     const window = makeWindow({
         title,
         info: true,
+        wide,
         onClosed: () => infoWindows.delete(title)
     });
     // These descriptions are authored by the extension, never API/user HTML.
@@ -300,6 +317,47 @@ export function showSystemInfo(title, message) {
     infoWindows.set(title, window);
     window.open();
     return window;
+}
+
+export function showArchitectNote({ reveal = true } = {}) {
+    return showSystemInfo('NOTE FROM THE ARCHITECT', `
+        <div class="architect-note">
+            <p class="welcome">Welcome, Hunter.</p>
+            <p>I built CF Hunter System to make the journey of improving at competitive programming a little more rewarding. Every problem solved is a step forward, and the real achievement is the skill you build along the way.</p>
+            <p>Thank you for being part of this journey. Keep solving, keep levelling up, and make the progress your own.</p>
+            <div class="architect-signature">
+                <div class="architect-name">Mayank Tripathi</div>
+                <div class="architect-links">
+                    <a href="https://www.linkedin.com/in/mayank-tripathi-ba4917327/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
+                    <a href="https://github.com/me-mayank" target="_blank" rel="noopener noreferrer">GitHub</a>
+                    <a href="https://codeforces.com/profile/me_mayank20" target="_blank" rel="noopener noreferrer">Codeforces</a>
+                </div>
+            </div>
+        </div>
+    `, { wide: true, reveal });
+}
+
+// The first visible Codeforces document after a fresh install consumes the
+// welcome marker. Manual opens never depend on storage or server availability.
+let architectRegistered = false;
+export function registerArchitectNote() {
+    if (architectRegistered) return;
+    architectRegistered = true;
+    document.addEventListener('hunter-system-architect-note', () => showArchitectNote());
+    let checking = false, checked = false;
+    const welcome = async () => {
+        if (checking || checked || document.hidden) return;
+        checking = true;
+        try {
+            const claimed = await chrome.runtime.sendMessage({ type: 'CLAIM_ARCHITECT_WELCOME' });
+            if (claimed) showArchitectNote({ reveal: false });
+            checked = true;
+        } catch (error) {
+            console.warn('Hunter System: architect welcome check deferred', error);
+        } finally { checking = false; }
+    };
+    document.addEventListener('visibilitychange', welcome);
+    welcome();
 }
 
 export function showSkillsRequiredInfo() {

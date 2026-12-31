@@ -49,7 +49,7 @@ export async function fetchContestInfo(contestId, type) {
         if (!isGym && contestListCache && (Date.now() - lastCacheTime < CACHE_TTL_MS)) {
             data = contestListCache;
         } else {
-            const response = await fetch(url);
+            const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
             if (!response.ok) {
                 console.error(`[Hunter Extension] Contest API Error: ${response.status}`);
                 return null;

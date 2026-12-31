@@ -2,9 +2,14 @@ import { getBackendMode } from '../shared/constants.js';
 import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission, syncSubmissionBatch, getDifficultyRewards, getRewardPreview } from '../api/hunterApiClient.js';
 
 import { setCachedProfile } from '../storage/profileCache.js';
+import { createArchitectOnboarding } from './architectOnboarding.js';
 import { createSubmissionRegistry, createSharedStatusLookup, createSyncBatcher } from './submissionRegistry.js';
 
 console.log("Hunter System: Service Worker loaded.");
+
+const architectOnboarding = createArchitectOnboarding(chrome.storage.local,
+    (name, fn) => navigator.locks.request(name, fn));
+let installInitialization = Promise.resolve();
 
 const registry = createSubmissionRegistry({
     storage: chrome.storage.local,
@@ -103,7 +108,10 @@ async function trackerRequest(request) {
 }
 
 
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener(details => {
+    installInitialization = architectOnboarding.install(details?.reason).catch(error => {
+        console.warn('Hunter System: architect onboarding initialization failed', error);
+    });
     chrome.contextMenus.create({
         id: "scan_hunter",
         title: "Scan Target (Hunter System)",
@@ -163,6 +171,10 @@ async function openExtensionPopup(sender) {
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request.type === 'CLAIM_ARCHITECT_WELCOME') {
+        installInitialization.then(() => architectOnboarding.claim()).then(sendResponse, () => sendResponse(false));
+        return true;
+    }
     if (request.type?.startsWith('TRACKER_')) {
         trackerRequest(request).then(sendResponse, () => sendResponse(null));
         return true;
@@ -210,12 +222,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     }
 });
 
-chrome.commands.onCommand.addListener((command) => {
-    if (command === 'toggle_system') {
-        chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
-            if(tabs[0]) {
-                chrome.tabs.sendMessage(tabs[0].id, { type: 'TOGGLE_HUD' }).catch(() => {});
-            }
-        });
-    }
+chrome.commands.onCommand.addListener((command, tab) => {
+    if (command !== 'toggle_system') return;
+    // Capture the dispatch time before the asynchronous tab lookup, so the
+    // content-side de-duplication does not depend on message latency.
+    const at = Date.now();
+    const send = target => {
+        if (Number.isInteger(target?.id)) chrome.tabs.sendMessage(target.id, { type: 'TOGGLE_HUD', at }).catch(() => {});
+    };
+    if (Number.isInteger(tab?.id)) send(tab);
+    else chrome.tabs.query({ active: true, lastFocusedWindow: true }, tabs => send(tabs[0]));
 });

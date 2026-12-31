@@ -50,7 +50,7 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   600px maximum main width, responsive height. `SystemGlass`: dark translucent
   surface and subtle gradients, no backdrop blur between windows.
 - `SystemHeader`: balanced centered title, close, information where appropriate,
-  and main-header diamond opening the actual extension popup. Each independent
+  and main-header diamond opening the independent Architect note. Each independent
   window closes separately. `systemWindows.js` composes the shared frame and
   header for notices and information.
 - `floatingWindow.js` / `windowLayout.js`: drag, stacking, square-ring placement
@@ -64,6 +64,13 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   without hiding the action. No dismissal timers.
 - Workspace shortcut: Option+S / Alt+S hides/restores existing projections,
   preserving their positions, stack and acknowledgement state in the document.
+  If the main HUD was explicitly closed, the next shortcut summons it first.
+  The SYSTEM button raises a covered main panel before toggling it closed.
+  Rejected or stalled animations settle to the requested visibility.
+- Architect note: main-width (600px maximum), same frame and independent
+  acknowledgement action; author Mayank Tripathi and three external profile
+  links. Fresh installs claim a one-time local welcome on the first visible
+  Codeforces document; the diamond reopens it on demand.
 
 ## 4. Terminology
 

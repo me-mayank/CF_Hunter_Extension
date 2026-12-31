@@ -18,7 +18,7 @@ function makeElement() {
 }
 
 beforeEach(() => {
-    globalThis.document = { createElement: makeElement };
+    globalThis.document = { createElement: makeElement, dispatchEvent: jest.fn() };
 });
 
 test.each([
@@ -55,25 +55,17 @@ test('header actions use the legible violet foreground while decorative markers 
     expect(shadowRoot.innerHTML).toMatch(/\.control-node\s*\{[^}]*background: var\(--sys-frame-secondary\)/);
 });
 
-test('the main header diamond opens the extension popup, not a direct donation link', async () => {
-    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => ({ ok: true, mode: 'toolbar' })) } };
+test('the main header diamond opens the Architect note locally, without a background popup', () => {
+    globalThis.chrome = { runtime: { sendMessage: jest.fn() } };
+    globalThis.CustomEvent = class { constructor(type) { this.type = type; } };
     const { shadowRoot } = new SystemHeader('THREAT ANALYSIS');
-    expect(shadowRoot.innerHTML).toContain('title="Open extension popup" aria-label="Open extension popup"');
+    expect(shadowRoot.innerHTML).toContain('title="Note from the Architect" aria-label="Open note from the Architect"');
     const diamond = shadowRoot.getElementById('btn-support');
-    await diamond.onclick();
-    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'OPEN_POPUP' });
-    expect(diamond.disabled).toBe(false);
-    expect(diamond.title).toBe('Open extension popup');
-});
-
-test('the diamond never stays disabled if opening the extension popup fails', async () => {
-    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => ({ ok: false })) } };
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    try {
-        const { shadowRoot } = new SystemHeader('THREAT ANALYSIS');
-        const diamond = shadowRoot.getElementById('btn-support');
-        await diamond.onclick();
-        expect(diamond.disabled).toBe(false);
-        expect(diamond.title).toContain('use the extension icon');
-    } finally { warn.mockRestore(); }
+    const stopPropagation = jest.fn();
+    diamond.onclick({ stopPropagation });
+    expect(stopPropagation).toHaveBeenCalledTimes(1);
+    expect(document.dispatchEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'hunter-system-architect-note' }));
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    diamond.onclick();
+    expect(document.dispatchEvent).toHaveBeenCalledTimes(2);
 });

@@ -161,9 +161,17 @@ centred between balanced side tracks.
   scrollbar only if needed.
 - Option+S on macOS / Alt+S on Windows or Linux hides/restores all open projections
   with their individual animations, positions and stacking preserved in the
-  current document. Closed/acknowledged windows are not restored.
-- The main-header diamond opens the **real extension toolbar popup** and
-  falls back to a standalone window containing the same manifest popup.
+  current document. A deliberately closed main HUD is summoned first, even
+  when a secondary projection is still open; acknowledged secondary windows
+  are never restored. The SYSTEM nav button restores or raises the main HUD
+  before closing it, and animation failures settle to the requested state.
+- The main-header diamond opens **NOTE FROM THE ARCHITECT**, a single,
+  independently draggable wide SYSTEM panel with Mayank Tripathi's LinkedIn,
+  GitHub and Codeforces profile links. Fresh installs automatically show it on
+  the first visible Codeforces document, via a local installation-only claim
+  protected by a worker lock. Updates do not auto-open it; manual reopening
+  remains available without network access. The extension's toolbar icon
+  continues to open its native popup.
 - Structural purple remains saturated (`#9D00FF`); text/icons use legible
   lavender (`#D7A8FF`) in affected areas. Mana number, monster class, Skills
   Required and header actions improve contrast while the bar, glass, frame,

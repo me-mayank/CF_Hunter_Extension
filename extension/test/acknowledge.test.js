@@ -53,7 +53,7 @@ jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({
     systemTokens: '', typography: '', ensureSystemFont: jest.fn()
 }));
 
-const { showSystemWindow, showSystemInfo, showSkillsRequiredInfo } = await import('../src/content/hud/systemWindows.js');
+const { showSystemWindow, showSystemInfo, showSkillsRequiredInfo, showArchitectNote, registerArchitectNote } = await import('../src/content/hud/systemWindows.js');
 const windows = [];
 beforeEach(() => {
     jest.useFakeTimers();
@@ -103,6 +103,8 @@ test.each([
     'COMPILATION ERROR', 'LEVEL UP', 'HUNTER SYNC'
 ])('%s persists indefinitely, including after hiding and restoring the workspace', async title => {
     const notice = track(showSystemWindow(title, 'System notification'));
+    // The bounded animation watchdog is cleared on completion; no notice expiry timer.
+    await Promise.resolve();
     expect(jest.getTimerCount()).toBe(0);
     await jest.advanceTimersByTimeAsync(600000);
     expect(notice.panel.isConnected).toBe(true);
@@ -222,4 +224,42 @@ test('Wrong Answer stays open through sync updates and does not return after ack
     await acknowledge(wa);
     expect(showSystemWindow('HUNTER SYNC', 'Late update', options)).toBeNull();
     expect(wa.panel.isConnected).toBe(false);
+});
+
+test('Architect note uses the shared wide frame, exact author and three safe external profile links; it reopens after acknowledgement', async () => {
+    const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 100 }));
+    const note = track(showArchitectNote());
+    const html = note.content.innerHTML;
+    expect(note.panel.style.cssText).toContain('min(600px, calc(100vw - 24px))');
+    expect(html).toContain('Mayank Tripathi');
+    for (const url of ['https://www.linkedin.com/in/mayank-tripathi-ba4917327/', 'https://github.com/me-mayank', 'https://codeforces.com/profile/me_mayank20']) {
+        expect(html).toContain('href="' + url + '" target="_blank" rel="noopener noreferrer"');
+    }
+    expect(showArchitectNote()).toBe(note);
+    await acknowledge(note);
+    expect(note.panel.isConnected).toBe(false);
+    expect(isWindowVisible(xp.panel)).toBe(true);
+    const reopened = track(showArchitectNote());
+    expect(reopened).not.toBe(note);
+    expect(isWindowVisible(reopened.panel)).toBe(true);
+});
+
+test('first visible Codeforces page claims welcome and manual diamond event reopens after dismissal', async () => {
+    const events = {};
+    document.addEventListener = (name, fn) => { events[name] = fn; };
+    document.hidden = true;
+    globalThis.chrome = { runtime: { sendMessage: jest.fn(async () => true) } };
+    registerArchitectNote();
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    document.hidden = false;
+    await events.visibilitychange();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ type: 'CLAIM_ARCHITECT_WELCOME' });
+    expect(document.body.children).toHaveLength(1);
+    const note = track(showArchitectNote());
+    await acknowledge(note);
+    events['hunter-system-architect-note']();
+    const reopened = track(showArchitectNote());
+    expect(reopened).not.toBe(note);
+    await events.visibilitychange();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
 });
