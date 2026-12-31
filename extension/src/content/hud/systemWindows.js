@@ -94,18 +94,7 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId }
             .architect-links .system-action {
                 flex:1 1 120px; width:auto; min-width:0; padding:8px 10px; text-transform:uppercase;
             }
-            .architect-support-section { margin-top:16px; }
-            .architect-note .architect-support-prompt {
-                margin:0 0 8px; text-align:center;
-                font:400 15px/1.5 var(--sys-font-secondary); color:var(--sys-text-label);
-            }
-            .architect-support {
-                flex-direction:column; gap:3px;
-            }
-            .architect-support span {
-                font:400 12px/1.4 var(--sys-font-secondary);
-                letter-spacing:0; color:var(--sys-text-label);
-            }
+            .architect-support { margin-top:14px; }
             .window-footer {
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
                 padding-top:12px; border-top:var(--sys-border-inner) solid var(--sys-frame-secondary);

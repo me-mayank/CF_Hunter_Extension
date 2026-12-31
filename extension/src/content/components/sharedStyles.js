@@ -1,3 +1,7 @@
+// One bundled face for every projection, value, title and form control.
+// Keep the type hierarchy through size, weight and spacing, not fallback fonts.
+export const SYSTEM_FONT_STACK = "'Share Tech Mono', 'Courier New', monospace";
+
 export const systemTokens = `
     :host {
         /* Color Palette from Reference */
@@ -22,8 +26,13 @@ export const systemTokens = `
         --sys-border-inner: 0.5px;
         
         /* Typography */
-        --sys-font-primary: 'Orbitron', 'Exo 2', sans-serif;
-        --sys-font-secondary: 'Rajdhani', 'Share Tech Mono', monospace;
+        --sys-font-family: ${SYSTEM_FONT_STACK};
+        --sys-font-primary: var(--sys-font-family);
+        --sys-font-secondary: var(--sys-font-family);
+        font-family: var(--sys-font-family);
+        font-size: 14px;
+        font-weight: 400;
+        line-height: 1.4;
         
         --sys-text: #e0f2fe;
         /* Legible violet foreground; the saturated purple remains for rails and effects. */
@@ -40,6 +49,10 @@ export const systemTokens = `
 
     * {
         box-sizing: border-box;
+    }
+    button, input, select, textarea {
+        font: inherit;
+        letter-spacing: inherit;
     }
 `;
 
@@ -171,6 +184,6 @@ export function ensureSystemFont() {
     if (document.getElementById('hunter-system-font')) return;
     const style = document.createElement('style');
     style.id = 'hunter-system-font';
-    style.textContent = `@font-face { font-family: 'Share Tech Mono'; src: url('${chrome.runtime.getURL('assets/fonts/ShareTechMono.ttf')}') format('truetype'); font-weight: normal; font-style: normal; }`;
+    style.textContent = `@font-face { font-family: 'Share Tech Mono'; src: url('${chrome.runtime.getURL('assets/fonts/ShareTechMono.ttf')}') format('truetype'); font-weight: 400; font-style: normal; font-display: swap; }`;
     document.head.appendChild(style);
 }

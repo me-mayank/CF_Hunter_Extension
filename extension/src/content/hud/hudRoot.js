@@ -2,7 +2,7 @@ import { enableDragging, registerWindow, setWindowOpen, toggleMainWindow } from 
 import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
 import { rememberWorkspaceWindow } from '../../storage/workspaceState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
-import { ensureSystemFont } from '../components/sharedStyles.js';
+import { ensureSystemFont, SYSTEM_FONT_STACK } from '../components/sharedStyles.js';
 
 // Codeforces themes, extensions and font scaling change the menu baseline.
 // Align only this badge, without rewriting the host menu's layout.
@@ -41,7 +41,7 @@ export function initHUD(pageType) {
             border: 1px solid rgba(0, 153, 255, 0.5);
             border-left: 4px solid #0099ff;
             color: #0099ff;
-            font-family: 'Share Tech Mono', monospace;
+            font-family: ${SYSTEM_FONT_STACK};
             font-size: 13px;
             cursor: pointer;
             border-radius: 0;

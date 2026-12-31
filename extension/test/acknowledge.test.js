@@ -238,15 +238,15 @@ test('Architect note uses the shared wide frame, exact author, safe external pro
     }
     expect(html).toContain('Welcome, Player.');
     expect(html).toContain('class="architect-support system-action" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer"');
-    expect(html).toContain('Want more features in the SYSTEM?');
-    expect(html).toContain('SUPPORT DEVELOPMENT');
+    expect(html).toContain('>Want more features?</a>');
+    expect(html).not.toContain('SUPPORT DEVELOPMENT');
+    expect(html).not.toContain('Optional contribution via Razorpay');
     expect(html.match(/<a class="system-action" href=/g)).toHaveLength(3);
     const styles = note.panel.children[0].shadowRoot.innerHTML;
     expect(styles).toContain('.system-action::before, .system-action::after');
     expect(styles).toContain('clip-path:polygon(8px 0');
     expect(styles).toContain('background-color:var(--sys-frame-dark)');
     expect(styles).toContain('<button class="acknowledge system-action"');
-    expect(html).toContain('Optional contribution via Razorpay');
     expect(showArchitectNote()).toBe(note);
     await acknowledge(note);
     expect(note.panel.isConnected).toBe(false);

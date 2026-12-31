@@ -58,7 +58,7 @@ export class SystemHeader {
                 .title {
                     font-family: var(--sys-font-primary);
                     font-weight: 700;
-                    font-size: 1rem;
+                    font-size: 16px;
                     overflow-wrap: anywhere;
                     color: var(--sys-text);
                     text-transform: uppercase;
@@ -88,7 +88,7 @@ export class SystemHeader {
                     color: var(--sys-text-violet);
                     background: none;
                     border: none;
-                    font-family: monospace;
+                    font-family: var(--sys-font-family);
                     font-size: 24px;
                     cursor: pointer;
                     line-height: 1;

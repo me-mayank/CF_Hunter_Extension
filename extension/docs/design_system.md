@@ -34,15 +34,17 @@ Keep skill/threat colours distinct and use visible hover/focus states.
 
 ## 2. Typography
 
-- Primary: Orbitron, Exo 2, sans-serif fallback; supporting labels/actions:
-  Rajdhani, bundled Share Tech Mono, monospace fallback.
+- One bundled typeface: Share Tech Mono, with a consistent Courier New /
+  monospace fallback. Both primary and secondary typography tokens resolve to
+  the same face. Use it in all HUDs, dialogs, navigation, popup and options;
+  form controls inherit the same font. No remote fonts.
 - Shared type scale: tier 1 (38px bold), tier 2 (18px medium), tier 3
   (14px regular/muted), with component-specific smaller labels as needed.
 - Use uppercase in-character labels, restrained letter spacing and numeric
   formatting via shared terminology utilities where appropriate. Headings are
   centred with equal-width left/right action tracks. Do not add filler copy.
-- ACKNOWLEDGE uses the supporting HUD/action font, not a visually inconsistent
-  conventional browser button. Keyboard focus and clear hit areas matter.
+- ACKNOWLEDGE and other controls use the shared SYSTEM typeface, not a
+  visually inconsistent conventional browser button. Keyboard focus and clear hit areas matter.
 
 ## 3. Components and motion
 
@@ -78,7 +80,7 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   acknowledgement action; author Mayank Tripathi and three external profile
   links. Fresh installs claim a one-time local welcome on the first visible
   Codeforces document; both diamonds reopen it on demand. The optional
-  SUPPORT DEVELOPMENT action opens the Razorpay support page in a separate tab.
+  “Want more features?” button opens the Razorpay contribution page in a separate tab.
   All Architect profile links and support actions reuse the angular SYSTEM
   control styling shared with ACKNOWLEDGE.
 - Hunter profile photos prefer the current Codeforces profile image, then API

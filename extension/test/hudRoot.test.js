@@ -29,7 +29,7 @@ jest.unstable_mockModule('../src/content/components/SystemFrame.js', () => ({
         appendChild(el) { this.element.appendChild(el); }
     }
 }));
-jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({ ensureSystemFont: jest.fn() }));
+jest.unstable_mockModule('../src/content/components/sharedStyles.js', () => ({ ensureSystemFont: jest.fn(), SYSTEM_FONT_STACK: "'Share Tech Mono', 'Courier New', monospace" }));
 const { initHUD, alignSystemBadge } = await import('../src/content/hud/hudRoot.js');
 
 test('saved collapsed main HUD can be opened by either SYSTEM button or browser shortcut', async () => {
