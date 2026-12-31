@@ -51,6 +51,13 @@
         "mac": "Alt+S"
       },
       "description": "Hide or restore all Hunter System windows"
+    },
+    "toggle_quest": {
+      "suggested_key": {
+        "default": "Alt+Q",
+        "mac": "Alt+Q"
+      },
+      "description": "Open or close the Daily Quest window"
     }
   }
 }

@@ -4,6 +4,7 @@ export class SystemHeader {
     constructor(title = 'SYSTEM', { onClose, onInfo } = {}) {
         this.element = document.createElement('div');
         this.element.style.width = '100%';
+        this.element.setAttribute('data-system-drag-band', '');
         this.shadowRoot = this.element.attachShadow({ mode: 'open' });
         this.title = title;
         this.onClose = onClose;
@@ -30,6 +31,9 @@ export class SystemHeader {
                     border-bottom: var(--sys-border-inner) solid var(--sys-frame-secondary);
                     margin-bottom: 16px;
                     position: relative;
+                    cursor: grab;
+                    touch-action: none;
+                    user-select: none;
                 }
 
                 .header-markers {
@@ -182,7 +186,7 @@ export class SystemHeader {
         } else {
             minimize.onclick = () => document.dispatchEvent(new CustomEvent('hunter-system-minimize'));
         }
-        this.grip = this.shadowRoot.querySelector('.title-container');
+        this.grip = this.element;
 
         const architectButton = this.shadowRoot.getElementById('btn-support');
         architectButton.onclick = event => {

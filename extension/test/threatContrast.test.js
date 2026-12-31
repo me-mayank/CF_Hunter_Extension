@@ -5,6 +5,7 @@ import { renderManaGauge } from '../src/content/components/ManaGauge.js';
 const showSkillsRequiredInfo = jest.fn();
 jest.unstable_mockModule('../src/content/hud/systemWindows.js', () => ({ showSkillsRequiredInfo }));
 const { MonsterAnalysis } = await import('../src/content/components/MonsterAnalysis.js');
+const { GateAnalysis } = await import('../src/content/components/GateAnalysis.js');
 
 function colorToken(name) {
     return systemTokens.match(new RegExp(name + ':\\s*(#[0-9a-f]{6})', 'i'))[1];
@@ -43,6 +44,7 @@ function makeElement() {
     };
     return {
         style: {},
+        setAttribute: jest.fn(),
         attachShadow: () => ({
             innerHTML: '', getElementById: get, querySelector: get,
             querySelectorAll: selector => selector === '.sys-info-btn' ? [get(selector)] : []
@@ -78,6 +80,24 @@ test('Threat Analysis applies brighter purple to classifications, skills, and Ma
         callback({ stopPropagation: jest.fn() });
         expect(showSkillsRequiredInfo).toHaveBeenCalledTimes(1);
         expect(renderManaGauge(1533, 1533, 'var(--sys-color-mana)')).toContain('background: var(--sys-color-mana)');
+    } finally {
+        jest.clearAllTimers();
+        jest.useRealTimers();
+    }
+});
+
+test('a fully loaded Gate Analysis mounts the same draggable header as other projections', () => {
+    jest.useFakeTimers();
+    globalThis.document = { createElement: makeElement };
+    globalThis.window = {};
+    try {
+        const gate = new GateAnalysis();
+        gate.setData({ durationSeconds:7200 }, { classification:'Rated Gate',
+            classificationObj:{ tier:1, color:'#1EDBFF' }, status:'FINISHED', gateName:'Training Gate' });
+        expect(gate.shadowRoot.innerHTML).toContain('id="header-container"');
+        const header = gate.shadowRoot.getElementById('header-container').appendChild.mock.calls[0][0];
+        expect(header.setAttribute).toHaveBeenCalledWith('data-system-drag-band', '');
+        expect(header.attachShadow).toBeDefined();
     } finally {
         jest.clearAllTimers();
         jest.useRealTimers();

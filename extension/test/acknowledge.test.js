@@ -150,7 +150,7 @@ test('skills guide has all six specialties with a single readable scroll region 
     }
     expect(shadow.innerHTML).not.toContain('max-height:50vh');
     expect(shadow.innerHTML).toContain('scrollbar-color:#b46cff');
-    expect(shadow.innerHTML).toContain('min-height:44px');
+    expect(shadow.innerHTML).toContain('min-height:40px');
     expect(shadow.innerHTML).toContain('<div class="window-footer"><button class="acknowledge system-action"');
     expect(html).not.toContain('ACKNOWLEDGE');
     await acknowledge(skills);
@@ -163,14 +163,15 @@ test('information and reward acknowledgement use the same angular SYSTEM control
     for (const projection of [info, xp]) {
         const html = projection.panel.children[0].shadowRoot.innerHTML;
         const buttonStyles = html.slice(html.indexOf('            .system-action {'), html.indexOf('            .glitching {'));
-        expect(buttonStyles).toContain('font:400 15px/1.4 var(--sys-font-secondary)');
-        expect(buttonStyles).toContain('letter-spacing:1px');
+        expect(buttonStyles).toContain('font:400 14px/1.4 var(--sys-font-secondary)');
+        expect(buttonStyles).toContain('letter-spacing:.65px');
         expect(buttonStyles).not.toContain('var(--sys-font-primary)');
         expect(buttonStyles).toContain('color:var(--sys-text)');
-        expect(buttonStyles).toContain('background-color:var(--sys-frame-dark)');
+        expect(buttonStyles).toContain('background-color:transparent');
+        expect(buttonStyles).not.toContain('background-color:var(--sys-frame-dark)');
         expect(buttonStyles).toContain('background-color:var(--sys-glass-border)');
         expect(buttonStyles).toContain('clip-path:polygon(');
-        expect(buttonStyles).toContain('min-height:44px');
+        expect(buttonStyles).toContain('min-height:40px');
         expect(buttonStyles).toContain('.system-action:focus-visible');
         expect(buttonStyles).not.toContain('linear-gradient');
     }
@@ -251,8 +252,11 @@ test('Architect note uses the shared wide frame, exact author, safe external pro
     expect(html.match(/<a class="system-action" href=/g)).toHaveLength(3);
     const styles = note.panel.children[0].shadowRoot.innerHTML;
     expect(styles).toContain('.system-action::before, .system-action::after');
-    expect(styles).toContain('clip-path:polygon(8px 0');
-    expect(styles).toContain('background-color:var(--sys-frame-dark)');
+    expect(styles).toContain('clip-path:polygon(evenodd,');
+    expect(styles).toContain('background-color:transparent');
+    expect(styles).toContain('grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr))');
+    expect(styles).toContain('grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr))');
+    expect(html).toContain('class="architect-actions"');
     expect(styles).toContain('<button class="acknowledge system-action"');
     expect(showArchitectNote()).toBe(note);
     await acknowledge(note);

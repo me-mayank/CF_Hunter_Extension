@@ -284,23 +284,39 @@ export function animateWindow(panel, opening) {
     return settled;
 }
 
-export function enableDragging(panel, grip, onMove, onDrop) {
-    panel.addEventListener('pointerdown', () => bringForward(panel), { capture: true });
-    grip.style.touchAction = 'none';
-    grip.onpointerdown = event => {
-        if (event.button !== 0 || event.target.closest('button')) return;
-        event.preventDefault();
+// Delegate to the actual header host, including headers replaced during the
+// main HUD's loading/analysis transitions. Inspect the composed path rather
+// than event.target (which may be retargeted through several shadow roots).
+export function enableDragging(panel, onMove, onDrop) {
+    let activePointer = null;
+    panel.addEventListener('pointerdown', event => {
+        bringForward(panel);
+        if (event.button !== 0 || event.isPrimary === false || activePointer !== null) return;
+        const path = event.composedPath();
+        const bandIndex = path.findIndex(node => node.hasAttribute?.('data-system-drag-band'));
+        if (bandIndex < 0) return;
+        if (path.slice(0, bandIndex).some(node =>
+            node.matches?.('button, a, input, select, textarea, [role="button"], [contenteditable="true"]'))) return;
+        const grip = path[bandIndex];
         const rect = rectOf(panel);
         const dx = event.clientX - rect.left, dy = event.clientY - rect.top;
-        grip.setPointerCapture(event.pointerId);
+        try { panel.setPointerCapture(event.pointerId); } catch { return; }
+        activePointer = event.pointerId;
+        event.preventDefault();
+        grip.style.cursor = 'grabbing';
         let moved = false;
-        grip.onpointermove = move => {
+        panel.onpointermove = move => {
+            if (move.pointerId !== activePointer) return;
             if (!moved) onMove?.();
             moved = true;
             place(panel, clampPosition({ left: move.clientX - dx, top: move.clientY - dy }, rect, viewport()));
         };
-        grip.onlostpointercapture = () => {
-            grip.onpointermove = null;
+        panel.onlostpointercapture = lost => {
+            if (lost.pointerId !== activePointer) return;
+            activePointer = null;
+            panel.onpointermove = null;
+            panel.onlostpointercapture = null;
+            grip.style.cursor = 'grab';
             if (moved) {
                 const entry = windows.get(panel);
                 if (entry) entry.pinned = true;
@@ -308,5 +324,5 @@ export function enableDragging(panel, grip, onMove, onDrop) {
                 onDrop?.();
             }
         };
-    };
+    }, { capture: true });
 }

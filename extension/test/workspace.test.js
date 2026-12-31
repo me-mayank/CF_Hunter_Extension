@@ -4,7 +4,7 @@ import {
     registerWindow, unregisterWindow, toggleWorkspace, toggleMainWindow, restoreWorkspace, setWindowOpen,
     isWorkspaceHidden, isWindowOpen, isWindowVisible, bringForward
 } from '../src/content/hud/floatingWindow.js';
-import { createWorkspaceShortcutHandler, isWorkspaceShortcut } from '../src/content/hud/workspaceShortcut.js';
+import { createWorkspaceShortcutHandler, isWorkspaceShortcut, isQuestShortcut } from '../src/content/hud/workspaceShortcut.js';
 
 let registered = [];
 beforeEach(() => {
@@ -215,4 +215,15 @@ test('late delivery of a browser command is paired using its dispatch timestamp'
     expect(toggle).toHaveBeenCalledTimes(1);
     handle('keyboard');
     expect(toggle).toHaveBeenCalledTimes(2);
+});
+
+test('physical Option/Alt+Q is independent of the workspace shortcut and rejects extra modifiers', () => {
+    expect(isQuestShortcut({ altKey: true, code:'KeyQ', key:'œ' })).toBe(true);
+    expect(isQuestShortcut({ altKey: true, code:'KeyQ', key:'q' })).toBe(true);
+    expect(isQuestShortcut({ altKey: true, code:'KeyS' })).toBe(false);
+    expect(isWorkspaceShortcut({ altKey: true, code:'KeyQ' })).toBe(false);
+    for (const extra of ['ctrlKey', 'metaKey', 'shiftKey']) {
+        expect(isQuestShortcut({ altKey: true, code:'KeyQ', [extra]:true })).toBe(false);
+    }
+    expect(isQuestShortcut({ altKey: false, code:'KeyQ' })).toBe(false);
 });

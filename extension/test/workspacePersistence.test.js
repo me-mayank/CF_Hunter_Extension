@@ -15,6 +15,8 @@ class Element {
     appendChild(child) { this.children.push(child); }
     replaceChildren() { this.children = []; }
     setAttribute(name, value) { this.attributes[name] = value; }
+    hasAttribute(name) { return Object.hasOwn(this.attributes, name); }
+    matches(selector) { return selector.includes('button') && this.tag === 'button'; }
     addEventListener(event, listener) { this.events[event] = listener; }
     getClientRects() { return [{}]; }
     getBoundingClientRect() {
@@ -48,7 +50,8 @@ jest.unstable_mockModule('../src/content/components/SystemHeader.js', () => ({
             this.element.title = title;
             this.element.close = options.onClose;
             this.element.info = options.onInfo;
-            this.grip = this.element.grip = new Element();
+            this.grip = this.element.grip = this.element;
+            this.element.setAttribute('data-system-drag-band', '');
         }
     }
 }));
@@ -65,9 +68,10 @@ async function boot(scope = 'production/hunter', { main = true, width = 1440, he
     globalThis.window = { innerWidth, innerHeight, addEventListener: jest.fn() };
     globalThis.matchMedia = () => ({ matches: true });
     globalThis.sessionStorage = { getItem: key => values.get(key), setItem: (key, value) => values.set(key, value) };
+    const events = {};
     globalThis.document = {
         createElement: tag => new Element(tag), body: new Element('body'), head: new Element('head'),
-        getElementById: () => null, querySelector: () => null, addEventListener: jest.fn()
+        getElementById: () => null, querySelector: () => null, addEventListener: (type, callback) => { (events[type] ||= []).push(callback); }
     };
     const store = await import('../src/storage/workspaceState.js');
     const floating = await import('../src/content/hud/floatingWindow.js');
@@ -76,18 +80,52 @@ async function boot(scope = 'production/hunter', { main = true, width = 1440, he
     floating.initializeWorkspaceVisibility(store.initializeWorkspaceStorage(scope));
     const hud = main ? initHUD('PROFILE') : null;
     const restored = projections.restoreSavedWindows();
-    return { store, floating, projections, hud, restored };
+    return { store, floating, projections, hud, restored, events };
 }
 const position = panel => [panel.style.left, panel.style.top, panel.style.zIndex];
 const headerOf = projection => projection.panel.children[0].shadowRoot.getElementById('header').children[0];
-const drag = (panel, grip, x, y) => {
-    panel.events.pointerdown();
+const pointer = (panel, path, { offset = 5, button = 0 } = {}) => {
     const rect = panel.getBoundingClientRect();
-    grip.onpointerdown({ button: 0, target: { closest: () => null }, preventDefault() {}, pointerId: 1, clientX: rect.left + 5, clientY: rect.top + 5 });
-    grip.onpointermove({ clientX: x + 5, clientY: y + 5 });
-    grip.onlostpointercapture();
+    const preventDefault = jest.fn();
+    panel.events.pointerdown({ button, composedPath: () => path, preventDefault, pointerId: 1,
+        clientX: rect.left + offset, clientY: rect.top + 5 });
+    return preventDefault;
+};
+const drag = (panel, grip, x, y, offset = 5) => {
+    const child = new Element();
+    const prevented = pointer(panel, [child, grip, panel], { offset });
+    expect(prevented).toHaveBeenCalledTimes(1);
+    expect(grip.style.cursor).toBe('grabbing');
+    panel.onpointermove({ pointerId: 1, clientX: x + offset, clientY: y + 5 });
+    panel.onlostpointercapture({ pointerId: 1 });
+    expect(grip.style.cursor).toBe('grab');
 };
 const state = store => JSON.parse(values.get(store.WORKSPACE_STORAGE_KEY));
+
+test('the full header band, including its right edge and replacement main headers, drags while nested controls stay clickable', async () => {
+    const { hud, projections, store } = await boot();
+    const mainHeader = new Element();
+    mainHeader.setAttribute('data-system-drag-band', '');
+    drag(hud.container, mainHeader, 140, 120, 580);
+    expect(position(hud.container).slice(0,2)).toEqual(['140px', '120px']);
+    const replacement = new Element();
+    replacement.setAttribute('data-system-drag-band', '');
+    drag(hud.container, replacement, 260, 180, 580);
+    expect(position(hud.container).slice(0,2)).toEqual(['260px', '180px']);
+    expect(JSON.parse(values.get('hunter_system_hud_state'))).toMatchObject({ left:'260px', top:'180px' });
+    const note = projections.showArchitectNote();
+    const header = headerOf(note).grip;
+    const original = position(note.panel).slice(0,2);
+    const button = new Element('button');
+    const icon = new Element('svg');
+    expect(pointer(note.panel, [icon, button, header, note.panel])).not.toHaveBeenCalled();
+    expect(pointer(note.panel, [new Element(), note.panel])).not.toHaveBeenCalled();
+    expect(pointer(note.panel, [header, note.panel], { button: 2 })).not.toHaveBeenCalled();
+    expect(note.panel.onpointermove).toBeUndefined();
+    expect(position(note.panel).slice(0,2)).toEqual(original);
+    drag(note.panel, header, 400, 220, 280);
+    expect(state(store).records.find(r => r.id === 'info:FROM THE ARCHITECT').layout).toMatchObject({ left:400, top:220, pinned:true });
+});
 
 test('main, skills, Architect and separate level / local XP panels reload in their dragged positions and stack order', async () => {
     const first = await boot();
@@ -220,11 +258,11 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
                 { contestId: 456, index: 'B', name: 'Second target', rating: 1200, completedAt: Date.now() },
                 { contestId: 789, index: 'C', name: 'Third target', rating: 1400 }
             ] } };
-        let change;
+        let change, command;
         globalThis.chrome = {
             storage: { local: { get: async key => ({ [key]: structuredClone(stored) }) },
                 onChanged: { addListener: fn => { change = fn; } } },
-            runtime: { sendMessage: jest.fn() }
+            runtime: { sendMessage: jest.fn(), onMessage: { addListener: fn => { command = fn; } } }
         };
         first.projections.registerDailyQuests({ mode: 'production', handle: 'hunter' });
         const launcher = document.body.children.find(node => node.id === 'hunter-daily-quest-launcher');
@@ -256,9 +294,41 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         expect(shell).toContain('window-footer quest-footer');
         expect(shell).toContain('grid-template-columns:18px minmax(0,1fr) 50px clamp(104px, 23%, 124px)');
         expect(shell).toContain('border:1px solid var(--sys-glass-border)');
-        expect(shell).toContain('width:min(144px,100%); min-height:40px');
+        expect(shell).toContain('width:min(100%,clamp(112px, 26%, 144px)); min-height:40px');
+        expect(shell).toContain('clip-path:polygon(evenodd,');
+        expect(shell).not.toContain('.quest-row .quest-engage::after');
         expect(shell).toContain('@media(max-width:480px)');
         drag(panel, headerOf({ panel }).grip, 720, 330);
+        const dragged = position(panel).slice(0,2);
+        // Navigation button toggles off and on; reuse the same projection.
+        expect(launcher.attributes['aria-keyshortcuts']).toBe('Alt+Q');
+        await launcher.onclick();
+        expect(first.floating.isWindowVisible(panel)).toBe(false);
+        expect(launcher.attributes['aria-expanded']).toBe('false');
+        expect(state(first.store).records).toEqual([]);
+        const keyboard = event => first.events.keydown[0](event);
+        const keyPress = { altKey: true, code: 'KeyQ', key: 'œ', preventDefault: jest.fn() };
+        keyboard(keyPress);
+        expect(first.floating.isWindowVisible(panel)).toBe(true);
+        expect(position(panel).slice(0,2)).toEqual(dragged);
+        expect(launcher.attributes['aria-expanded']).toBe('true');
+        // A native command for the same physical keypress must not toggle again.
+        command({ type: 'TOGGLE_QUEST', at: Date.now() });
+        expect(first.floating.isWindowVisible(panel)).toBe(true);
+        keyboard({ ...keyPress, repeat: true });
+        expect(first.floating.isWindowVisible(panel)).toBe(true);
+        await jest.advanceTimersByTimeAsync(400);
+        command({ type: 'TOGGLE_QUEST', at: Date.now() });
+        expect(first.floating.isWindowVisible(panel)).toBe(false);
+        // Reopen while a close is settling; no duplicate projections.
+        launcher.onclick();
+        expect(first.floating.isWindowVisible(panel)).toBe(true);
+        expect(document.body.children.filter(node => node.className === 'hunter-system-window')).toHaveLength(1);
+        await first.floating.toggleWorkspace();
+        expect(launcher.attributes['aria-expanded']).toBe('false');
+        launcher.onclick();
+        expect(first.floating.isWindowVisible(panel)).toBe(true);
+        expect(launcher.attributes['aria-expanded']).toBe('true');
         const original = position(panel);
         expect(state(first.store).records).toEqual([expect.objectContaining({ id: 'daily-quest', kind: 'quest' })]);
         const next = await boot('production/hunter', { main: false });
@@ -294,7 +364,9 @@ test('daily quest opens on a non-HUD page, restores its own window position and 
         expect(content.children.some(node => node.className.startsWith('quest-progress'))).toBe(false);
         expect(content.children.find(node => node.className === 'quest-status').textContent).toContain('No unsolved targets');
         await headerOf({ panel: restored }).close();
+        expect(next.floating.isWindowVisible(restored)).toBe(false);
         expect(state(next.store).records).toEqual([]);
+        expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
     } finally {
         jest.useRealTimers();
     }

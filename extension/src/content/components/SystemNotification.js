@@ -32,6 +32,7 @@ export class SystemNotification {
                     align-items: center;
                     text-align: center;
                 }
+                #header-container { width:100%; flex-shrink:0; }
                 .notification-container {
                     padding: 24px;
                     border: 1px solid var(--sys-frame-secondary);
@@ -49,9 +50,11 @@ export class SystemNotification {
                 button {
                     margin-top: 16px;
                     background: transparent;
-                    border: 1px solid var(--sys-frame-primary);
-                    color: var(--sys-frame-primary);
-                    padding: 8px 16px;
+                    border: 1px solid var(--sys-glass-border);
+                    color: var(--sys-text-violet);
+                    min-height: 38px;
+                    width: min(176px, 100%);
+                    padding: 8px 12px;
                     font-family: var(--sys-font-primary);
                     cursor: pointer;
                     transition: all 0.2s;
@@ -59,8 +62,9 @@ export class SystemNotification {
                     letter-spacing: 2px;
                 }
                 button:hover {
-                    background: var(--sys-frame-primary);
-                    color: #000;
+                    background: transparent;
+                    border-color: var(--sys-text);
+                    color: var(--sys-text);
                     box-shadow: 0 0 10px var(--sys-glow);
                 }
             </style>

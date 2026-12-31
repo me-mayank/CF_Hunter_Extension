@@ -93,12 +93,6 @@ export function initHUD(pageType) {
             98% { filter: drop-shadow(2px 0 rgba(255, 0, 60, 0.6)) drop-shadow(-2px 0 rgba(0, 255, 255, 0.6)); }
         }
 
-        .drag-handle {
-            position: absolute;
-            top: 0; left: 0; right: 0; height: 30px;
-            cursor: grab;
-            z-index: 100;
-        }
         .glitch-active {
             animation: chromatic-glitch 0.2s linear infinite;
         }
@@ -180,18 +174,6 @@ export function initHUD(pageType) {
     container.style.width = 'min(600px, calc(100vw - 24px))';
     container.classList.add('hunter-system-main-window');
     
-    // Create drag handle overlay on the shadow root directly so it sits on top of everything
-    const dragHandle = document.createElement('div');
-    dragHandle.className = 'drag-handle';
-    dragHandle.style.position = 'absolute';
-    dragHandle.style.top = '0';
-    dragHandle.style.left = '0';
-    dragHandle.style.right = '90px';
-    dragHandle.style.height = '40px';
-    dragHandle.style.cursor = 'grab';
-    dragHandle.style.zIndex = '999';
-    frameComponent.shadowRoot.appendChild(dragHandle);
-
     // Create content area
     const content = document.createElement('div');
     content.id = 'hunter-hud-content';
@@ -240,8 +222,8 @@ export function initHUD(pageType) {
         }
     });
 
-    // Make draggable via the overlay handle
-    enableDragging(container, dragHandle, () => {
+    // Delegate to the full SystemHeader band, including replacement headers.
+    enableDragging(container, () => {
         triggerTempGlitch(content);
     }, () => {
         savedState.left = container.style.left;

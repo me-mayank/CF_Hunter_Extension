@@ -21,8 +21,10 @@ const info = new Map([
                     <a class="system-action" href="https://github.com/me-mayank" target="_blank" rel="noopener noreferrer">GitHub</a>
                     <a class="system-action" href="https://codeforces.com/profile/me_mayank20" target="_blank" rel="noopener noreferrer">Codeforces</a>
                 </div>
-                <a class="architect-support system-action" href="${SUPPORT_URL}" target="_blank" rel="noopener noreferrer" title="Opens the Razorpay contribution page" aria-label="Want more features? Open the Razorpay contribution page">Want more features?</a>
-                <a class="architect-rating system-action" href="${REVIEW_URL}" target="_blank" rel="noopener noreferrer">Rate on Chrome Web Store</a>
+                <div class="architect-actions">
+                    <a class="architect-support system-action" href="${SUPPORT_URL}" target="_blank" rel="noopener noreferrer" title="Opens the Razorpay contribution page" aria-label="Want more features? Open the Razorpay contribution page">Want more features?</a>
+                    <a class="architect-rating system-action" href="${REVIEW_URL}" target="_blank" rel="noopener noreferrer">Rate on Chrome Web Store</a>
+                </div>
             </div>
         </div>
     ` }],

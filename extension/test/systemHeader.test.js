@@ -6,6 +6,7 @@ import { SystemHeader } from '../src/content/components/SystemHeader.js';
 function makeElement() {
     return {
         style: {},
+        setAttribute: jest.fn(),
         attachShadow() {
             const nodes = new Map();
             const get = key => {
@@ -25,7 +26,7 @@ test.each([
     ['HUNTER ANALYSIS', {}, 54],
     ['SKILLS REQUIRED', { onClose: jest.fn() }, 26],
     ['MONSTER DEFEATED', { onClose: jest.fn(), onInfo: jest.fn() }, 54]
-])('centres %s with balanced side tracks and keeps the title as its drag grip', (title, options, sideWidth) => {
+])('centres %s with balanced side tracks and marks the whole header as its drag band', (title, options, sideWidth) => {
     const header = new SystemHeader(title, options);
     const shadow = header.shadowRoot;
     expect(shadow.innerHTML).toContain('--header-side: ' + sideWidth + 'px;');
@@ -33,7 +34,10 @@ test.each([
     expect(shadow.innerHTML).toMatch(/\.title-container\s*\{[^}]*text-align: center;/);
     expect(shadow.innerHTML).toMatch(/<div class="title-container">\s*<div class="title"><\/div>\s*<\/div>/);
     expect(shadow.querySelector('.title').textContent).toBe(title);
-    expect(header.grip).toBe(shadow.querySelector('.title-container'));
+    expect(header.grip).toBe(header.element);
+    expect(header.element.setAttribute).toHaveBeenCalledWith('data-system-drag-band', '');
+    expect(shadow.innerHTML).toContain('cursor: grab;');
+    expect(shadow.innerHTML).toContain('touch-action: none;');
     if (options.onClose) {
         shadow.getElementById('btn-minimize').onclick();
         expect(options.onClose).toHaveBeenCalledTimes(1);

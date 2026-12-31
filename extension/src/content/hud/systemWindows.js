@@ -11,6 +11,7 @@ import { isReminderPage, isReminderProblemRoute, SUPPORT_URL, REVIEW_URL } from 
 import { workspaceRecords, rememberWorkspaceWindow, forgetWorkspaceWindow, rememberDismissedSubmission, wasSubmissionDismissed } from '../../storage/workspaceState.js';
 import { dailyQuestKey, currentQuestRecord, localQuestDate, validStoredQuestProblem } from '../../storage/dailyQuest.js';
 import { alignSystemBadge } from './hudRoot.js';
+import { registerQuestShortcut } from './workspaceShortcut.js';
 
 const notices = new Map();
 // Acknowledgement also survives a reload; a different correction key can still open.
@@ -19,7 +20,7 @@ const infoWindows = new Map();
 let nextNoticeId = 0;
 let reminderWindow = null;
 
-function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, footerLabel = 'ACKNOWLEDGE' }) {
+function makeWindow({ title, onClosed, onVisibilityChange, info = false, wide = false, workspaceId, footerLabel = 'ACKNOWLEDGE' }) {
     const quest = workspaceId === 'daily-quest';
     // Use the actual HUD shell, not a second approximation of its visual style.
     ensureSystemFont();
@@ -36,6 +37,13 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
     // No automatic close timer, even for failed verdicts or level-up notices.
     let closing = false;
     const close = async () => {
+        if (quest) {
+            // A quest is a toggleable window, not a consumed notification.
+            // Keep the projection alive so rapid reopen reverses its animation
+            // and restores its dragged position without duplicating windows.
+            try { onClosed?.(); } catch { /* Closing is independent of storage. */ }
+            return setWindowOpen(panel, false);
+        }
         if (closing) return;
         closing = true;
         try { onClosed?.(); } catch { /* Dismiss the UI even if a worker is unavailable. */ }
@@ -96,14 +104,21 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
             .architect-note .welcome { font: 700 18px/1.4 var(--sys-font-primary); color: var(--sys-text); letter-spacing: 1px; }
             .architect-signature { padding: 14px 0 10px; border-top: 1px solid var(--sys-frame-secondary); }
             .architect-name { font: 700 20px/1.45 var(--sys-font-primary); color: var(--sys-text); }
-            .architect-links { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 2px; }
-            .architect-links .system-action {
-                flex:1 1 120px; width:auto; min-width:0; padding:8px 10px; text-transform:uppercase;
+            /* Balanced link groups, sized to the projection rather than the
+               viewport. Wrap naturally without stretching a lone control. */
+            .architect-links, .architect-actions {
+                display:grid; gap:8px; width:100%; max-width:444px; margin:12px 0 0;
             }
-            .architect-support { margin-top:14px; }
-            .architect-rating { margin-top:8px; }
+            .architect-links { grid-template-columns:repeat(auto-fit,minmax(min(112px,100%),1fr)); }
+            .architect-actions { grid-template-columns:repeat(auto-fit,minmax(min(190px,100%),1fr)); margin-top:12px; }
+            .architect-links .system-action, .architect-actions .system-action {
+                min-width:0; min-height:40px; padding:8px 10px;
+                font-size:14px; letter-spacing:.35px;
+            }
+            .architect-links .system-action { text-transform:uppercase; }
             .support-reminder { display:flex; flex-direction:column; gap:10px; text-align:center; padding:6px 4px; }
             .support-reminder p { margin:0 0 4px; }
+            .support-reminder > a.system-action { align-self:center; width:min(240px,100%); }
             .system-action.reminder-snooze {
                 align-self:center; width:auto; min-height:32px; padding:6px 10px;
                 font-size:12px; letter-spacing:0; color:var(--sys-text-label);
@@ -157,9 +172,6 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
                 font:400 14px/1.25 var(--sys-font-secondary); letter-spacing:1px;
             }
             .quest-row .quest-engage::before { background-color:var(--sys-glow); }
-            .quest-row .quest-engage::after {
-                background:linear-gradient(135deg, var(--sys-glow-subtle), var(--sys-frame-dark));
-            }
             .quest-cleared {
                 display:flex; align-items:center; justify-content:center; min-height:38px;
                 font:400 13px/1.25 var(--sys-font-secondary); color:var(--sys-color-level);
@@ -190,7 +202,7 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
             .quest-status-actions .quest-profile { min-width:min(200px,100%); }
             .window-footer.quest-footer { justify-content:center; margin-top:16px; padding-top:12px; }
             .quest-footer .system-action {
-                width:min(144px,100%); min-height:40px; padding:8px 14px;
+                width:min(100%,clamp(112px, 26%, 144px)); min-height:40px; padding:8px 14px;
                 font:400 14px/1.25 var(--sys-font-secondary); letter-spacing:.65px; color:var(--sys-text-label);
             }
             .quest-footer .system-action::before { background-color:var(--sys-frame-secondary); }
@@ -206,19 +218,20 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
                 display:flex; flex-shrink:0; justify-content:center; margin-top:12px;
                 padding-top:12px; border-top:var(--sys-border-inner) solid var(--sys-frame-secondary);
             }
-            /* A miniature SYSTEM frame: dark glass, fine purple rails and
-               chamfered corners, not a conventional filled web button. */
+            /* A hollow SYSTEM frame: the actual glass remains visible through
+               the action. The even-odd contour cuts out the entire interior. */
             .system-action {
                 appearance:none; position:relative; isolation:isolate;
                 display:flex; align-items:center; justify-content:center; box-sizing:border-box;
-                width:100%; min-height:44px; padding:10px 14px;
+                width:100%; min-height:40px; padding:8px 14px;
                 background:transparent; border:0; border-radius:0;
                 color:var(--sys-text);
                 /* Match the HUD action/label font instead of the title font. */
-                font:400 15px/1.4 var(--sys-font-secondary); letter-spacing:1px;
+                font:400 14px/1.4 var(--sys-font-secondary); letter-spacing:.65px;
                 text-shadow:0 0 8px var(--sys-glow-subtle);
                 cursor:pointer; text-align:center; text-decoration:none; overflow-wrap:anywhere;
             }
+            .window-footer:not(.quest-footer) .system-action { width:min(100%,clamp(136px, 42%, 220px)); }
             .system-action::before, .system-action::after {
                 content:''; position:absolute; pointer-events:none;
                 transition:background-color .15s, box-shadow .15s;
@@ -226,24 +239,32 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
             .system-action::before {
                 inset:0; z-index:-2;
                 background-color:var(--sys-glass-border);
-                clip-path:polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px),
-                    calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+                clip-path:polygon(evenodd,
+                    8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px),
+                    calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px, 8px 0,
+                    8.5px 1px, 1px 8.5px, 1px calc(100% - 8.5px), 8.5px calc(100% - 1px),
+                    calc(100% - 8.5px) calc(100% - 1px), calc(100% - 1px) calc(100% - 8.5px),
+                    calc(100% - 1px) 8.5px, calc(100% - 8.5px) 1px, 8.5px 1px);
+            }
+            @supports not (clip-path: polygon(evenodd, 0 0, 100% 0, 100% 100%)) {
+                .system-action::before { background:transparent !important; border:1px solid var(--sys-glass-border); }
+                .system-action:hover::before, .system-action:focus-visible::before { border-color:var(--sys-text); }
             }
             .system-action::after {
                 inset:1px; z-index:-1;
-                background-color:var(--sys-frame-dark);
+                background-color:transparent;
                 clip-path:polygon(7px 0, calc(100% - 7px) 0, 100% 7px, 100% calc(100% - 7px),
                     calc(100% - 7px) 100%, 7px 100%, 0 calc(100% - 7px), 0 7px);
-                box-shadow:inset 0 0 12px var(--sys-glow-subtle);
+                box-shadow:none;
             }
             .system-action:hover::before, .system-action:focus-visible::before {
                 background-color:var(--sys-text);
             }
             .system-action:hover::after, .system-action:focus-visible::after {
-                box-shadow:inset 0 0 24px var(--sys-frame-secondary);
+                box-shadow:inset 0 0 10px var(--sys-glow-subtle);
             }
             .system-action:active::after {
-                box-shadow:inset 0 0 30px var(--sys-frame-secondary);
+                box-shadow:inset 0 0 14px var(--sys-glow-subtle);
             }
             .system-action:focus-visible {
                 outline:1px solid var(--sys-text); outline-offset:3px;
@@ -283,21 +304,20 @@ function makeWindow({ title, onClosed, info = false, wide = false, workspaceId, 
     // All chrome, traveling glow, purple glass, and corners come from SystemFrame.
     // Let each window be independently draggable and brought forward.
     document.body.appendChild(panel);
-    header.grip.style.cursor = 'grab';
     const glitch = () => {
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
             content.classList.add('glitching');
             setTimeout(() => content.classList.remove('glitching'), 220);
         }
     };
-    enableDragging(panel, header.grip, glitch);
+    enableDragging(panel, glitch);
     let opening;
     function replay() {
         opening = replayWindow(panel);
         return opening;
     }
     function open() {
-        opening = registerWindow(panel, { workspaceId });
+        opening = registerWindow(panel, { workspaceId, onVisibilityChange });
         return opening;
     }
     return {
@@ -580,7 +600,9 @@ export function registerDailyQuests({ mode, handle } = {}) {
     const launcher = document.createElement('button');
     launcher.id = 'hunter-daily-quest-launcher';
     launcher.type = 'button';
-    launcher.setAttribute('aria-label', 'Open daily quest');
+    launcher.setAttribute('aria-label', 'Toggle daily quest');
+    launcher.setAttribute('aria-keyshortcuts', 'Alt+Q');
+    launcher.title = 'Toggle daily quest (Option/Alt+Q)';
     launcher.setAttribute('aria-expanded', 'false');
     launcher.textContent = 'QUEST';
     const style = document.createElement('style');
@@ -735,16 +757,26 @@ export function registerDailyQuests({ mode, handle } = {}) {
     }
     function open(reveal = true) {
         if (reveal) restoreWorkspace();
-        if (projection) { bringForward(projection.panel); if (reveal) void load(); return; }
-        projection = makeWindow({ title: 'DAILY QUEST', wide: true, info: true, workspaceId, footerLabel: 'CLOSE',
-            onClosed: () => { projection = null; forgetWorkspaceWindow(workspaceId); launcher.setAttribute('aria-expanded', 'false'); } });
-        rememberWorkspaceWindow({ id: workspaceId, kind: 'quest' });
-        launcher.setAttribute('aria-expanded', 'true');
-        render();
-        projection.open();
+        if (projection) {
+            rememberWorkspaceWindow({ id: workspaceId, kind: 'quest' });
+            setWindowOpen(projection.panel, true);
+            bringForward(projection.panel);
+        } else {
+            projection = makeWindow({ title: 'DAILY QUEST', wide: true, info: true, workspaceId, footerLabel: 'CLOSE',
+                onClosed: () => forgetWorkspaceWindow(workspaceId),
+                onVisibilityChange: visible => launcher.setAttribute('aria-expanded', String(visible)) });
+            rememberWorkspaceWindow({ id: workspaceId, kind: 'quest' });
+            render();
+            projection.open();
+        }
         if (reveal) void load();
     }
-    launcher.onclick = () => open();
+    function toggle() {
+        if (projection && isWindowVisible(projection.panel)) return projection.close();
+        return open();
+    }
+    launcher.onclick = toggle;
+    registerQuestShortcut(toggle);
     chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'local' || !Object.hasOwn(changes, key)) return;
         record = currentQuestRecord(changes[key].newValue);
