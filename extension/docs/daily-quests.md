@@ -16,8 +16,7 @@ contest ID and problem index; unrelated/gym problems do not match. The module
 survives replacement of loading and analysis content. It reads the same daily
 record: no extra engine request, Redis command or database entry is needed.
 
-The first visible
-visit automatically requests a quest in the background; no automatic quest
+The first visible daily visit automatically requests a quest in the background; no automatic quest
 popup interrupts practice or contests. Open the independent projection with
 the button or Option+Q (macOS) / Alt+Q (Windows/Linux). The same control
 closes the quest independently; reopening reuses the existing projection and
@@ -30,16 +29,19 @@ on page reload. Its layout and open/hidden state use the existing workspace.
   ACD Ladders is the primary catalogue, Codeforces is the fallback. The
   backend prefers constructive algorithms, math, and number theory without
   revealing tags as solution hints. New assignments must be 800–2500; an
-  already saved legacy quest remains intact until local midnight.
+  already saved legacy quest remains intact until local-day rollover. Target
+  ratings are R−100, R, R+200 rounded/clamped; nearby eligible ratings fill gaps.
+  See the [engine design](https://github.com/me-mayank/CF_Hunter_System/blob/dev/daily-quests/docs/design.md#daily-quests-optional-lazy-read-path) for catalogue bounds and source preference.
 - Store only the current local-day quest under
   `hunter-daily-quest/<backend mode>/<lowercase handle>` in
   `chrome.storage.local`. Tabs and the service worker share the same saved
   record; the browser lock manager prevents simultaneous generation. Local
-  day rollover replaces the previous record. No cross-device quest sync.
-- A failed request records a retry cooldown. Return to a visible page or use
+  day rollover replaces the previous record on next access. No cross-device quest sync.
+- Before generation a 90-second pending retry marker is saved. Failure
+  records an applicable cooldown (including bounded Retry-After). Return to a visible page or use
   the Retry control once the cooldown expires; successful quests are reused
   for the entire day, even when the page reloads.
-- A matching same-local-day accepted submission clears a target only when
+- A matching tracked same-local-day accepted submission clears a target only when
   the existing backend submission receipt is VERIFIED. The UI and service
   worker reuse the already tracked contest/problem identity, and local
   storage changes update other tabs. Never award extra XP, never call the

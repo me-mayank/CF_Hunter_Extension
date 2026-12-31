@@ -1,6 +1,6 @@
 # Backend Change Requests for Threat/Hunter Analysis Refactor
 
-This document tracks schema and computation changes requested for the backend API (`/hunter/:handle`) to support the new System UI features.
+Historical request tracker, reconciled against engine 1.2.2 on 1 January 2027. See the [current technical design](https://github.com/me-mayank/CF_Hunter_System/blob/dev/daily-quests/docs/design.md) for the actual contract.
 
 ## 1. Expand Skill Affinities Map with "Insight"
 **Status:** PROPOSED  
@@ -12,19 +12,21 @@ This document tracks schema and computation changes requested for the backend AP
 Return `"Insight": <score>` alongside the existing 6 skill affinities.
 
 ## 2. Add Peak Mana Power
-**Status:** PROPOSED  
+**Status:** IMPLEMENTED as `peakManaPower` (derived using maximum CF rating, not a separately recorded all-time Mana maximum)
+
 **Component:** Hunter Profile Schema
 
-**Justification:** The Hunter Analysis screen wants to display a Hunter's highest-ever recorded Mana Power to show how far they might have fallen or their historic peak. Currently, the API only returns `manaPower` (current).
+**Justification:** The Hunter Analysis screen wants to display a Hunter's highest-ever recorded Mana Power to show how far they might have fallen or their historic peak. At the time of the request, the API only returned `manaPower` (current).
 
-**Proposed Change:**
-Add `highestManaPower: <number>` to the Hunter Profile schema, tracking the all-time maximum mana power achieved by the user.
+**Resolution:**
+The original proposal is superseded by `peakManaPower`; the frontend consumes the existing field.
 
 ## 3. Add Dungeon Clears
-**Status:** PROPOSED  
+**Status:** IMPLEMENTED as `contestsParticipated`
+
 **Component:** Hunter Profile Schema
 
-**Justification:** The Hunter Analysis screen requires a count of "Dungeon Clears" (i.e. Contests Participated). Currently, the API returns `contestExperienceScore`, which is a derived score, but not the raw count of contests the Hunter has entered/cleared.
+**Justification:** The Hunter Analysis screen requires a count of "Dungeon Clears" (i.e. Contests Participated). At the time of the request, the API returned a derived contest-experience score but not the count. The implemented count is the number of rated contests in rating history.
 
-**Proposed Change:**
-Add `contestsParticipated: <number>` or `dungeonClears: <number>` to the Hunter Profile schema.
+**Resolution:**
+The public profile exposes `contestsParticipated`, displayed as dungeons cleared.

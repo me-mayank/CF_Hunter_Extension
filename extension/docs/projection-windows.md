@@ -60,7 +60,7 @@ information and reward projections. No polling or server work is added.
   monster classification, required skills and Mana value from structural purple.
   The original rail colours, glass, typography and Mana bar are unchanged.
 - ACKNOWLEDGE closes the information or reward projection that owns the button.
-  A high-contrast, full-width dark-glass control with the SYSTEM frame
+  A high-contrast, compact hollow control with the SYSTEM frame
   palette, clipped corners and HUD action/label typography remains in a dedicated
   footer outside the scrollable information area. Skills Required uses compact responsive skill cards;
   if the information cannot fit, only the body scrolls with a thin themed track.
@@ -68,7 +68,7 @@ information and reward projections. No polling or server work is added.
   with their individual closing animations. Press again to reopen those same
   projections at their original positions and stacking order. Permanently
   acknowledged/closed projections are not restored. The keyboard command also
-  summons the main HUD if it is individually closed and no other windows are open.
+  summons the main HUD if it is individually closed, even when other windows are open.
 - The main HUD uses its original 600px desktop width, constrained to the viewport
   on smaller displays.
 - Opening a problem prepares the shared difficulty-versus-rating XP estimate
@@ -87,10 +87,22 @@ information and reward projections. No polling or server work is added.
   tables without replaying final historical rows.
   XP is not a permanent visible stat. All SYSTEM notifications, including
   failed verdicts, pending/confirmed rewards, level-up and synchronization
-  messages, remain open until ACKNOWLEDGE or × in the current document. There is no expiry timer. A full page unload removes in-page projections.
+  messages, remain open until ACKNOWLEDGE or ×. There is no expiry timer. A full page unload removes the DOM, but the tab-session workspace rebuilds open layouts and the Chrome-local registry restores unacknowledged submission notices.
   Hiding/restoring the workspace preserves them. An acknowledged submission
-  notice is not recreated by matching verification in the same document, though
+  notice is not recreated by matching verification, though
   profile synchronization still completes.
 - The development Options page has actual component previews; these do not change
   the persisted profile or contact the engine. Preview Skills Required opens the real
   skill-guide component; Replay opening restarts its projection animation.
+
+
+## Daily Quest and workspace
+
+The connected SYSTEM | QUEST nav and analysis quest entry share a single quest
+controller; Option/Alt+Q toggles its independent draggable projection.
+Option/Alt+S hides/restores the workspace. Quest progress and matched problem
+status reuse the current local record, not a new engine request. The ledger uses
+the same finite animation, shared frame and bright CLOSE outline. See
+[Daily Quest](daily-quests.md). All header bands drag across their full width
+except nested interactive controls; account/mode changes isolate workspaces.
+The support reminder is intentionally transient and is not restored on navigation.

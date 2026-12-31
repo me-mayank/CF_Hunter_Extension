@@ -1,6 +1,6 @@
 # SYSTEM Design System
 
-Current shared components and foreground/accessibility rules. See also
+Current shared components and foreground/accessibility rules (8.10.02, 1 January 2027). See also
 [SYSTEM projections](projection-windows.md) for window lifetime and motion,
 and [technical architecture](../../CF_Hunter_System_Design.md) for progression.
 
@@ -63,7 +63,7 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   a luminous rift/line, rails and restrained content fade, 720ms opening and
   460ms closing. No large particles, sweep, opening glitch, grid or sound.
   Reduced motion bypasses projection and idle-glitch effects.
-- Dedicated full-width ACKNOWLEDGE footer, angular focus treatment, independent
+- Dedicated centered ACKNOWLEDGE action in a full-width footer, angular focus treatment, independent
   information projections, thin scroll track when required. Body content scrolls
   without hiding the action. No dismissal timers.
 - Workspace shortcut: Option+S / Alt+S hides/restores existing projections,
@@ -73,7 +73,7 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   profile/mode changes do not restore another hunter's snapshot. Information
   markup is rebuilt from the extension catalog. Shared submission rewards use
   the existing Chrome-local registry (only their layout is stored per tab).
-  Acknowledged windows are removed synchronously; submission acknowledgements
+  Acknowledgement is recorded before the close animation; submission acknowledgements
   survive refresh and revised XP may appear under a separate correction key.
   If the main HUD was explicitly closed, the next shortcut summons it first.
   The SYSTEM button raises a covered main panel before toggling it closed.
@@ -99,7 +99,16 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   control styling shared with ACKNOWLEDGE.
 - Hunter profile photos prefer the current Codeforces profile image, then API
   and existing profile data; a local placeholder is used only when needed.
-  The nav SYSTEM badge aligns to native menu text and adapts to font changes.
+  The combined SYSTEM | QUEST nav aligns to native menu text and adapts to font
+  changes; QUEST remains accessible independently on unsupported analysis pages.
+- Daily Quest: each analysis frame has a synchronized compact quest entry; an
+  exact assigned problem shows objective status. The independent objective ledger
+  uses [0/1]/[1/1], segmented progress, compact ENGAGE/CLOSE controls and green
+  completion. CLOSE uses the shared bright contour rather than the decorative
+  secondary token. See [Daily Quest](daily-quests.md).
+- Recovery: one finite CSS timeline, no retained forward opening mask, bounded
+  transition cleanup, overdue retry recovery and latest-intent reversal.
+  Focus/visibility/pageshow repair suspended transitions without polling.
 
 ## 4. Terminology
 

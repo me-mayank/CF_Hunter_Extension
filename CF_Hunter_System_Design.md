@@ -1,6 +1,8 @@
 # CF Hunter System — Technical Architecture & Design
 
-Hunter Progression implementation reference (31 December 2026).
+Implementation reference — extension 8.10.02 (manifest 8.10.2), Hunter Engine 1.2.2;
+`dev/daily-quests`, updated 1 January 2027. Branch features are not a claim of
+production deployment or Web Store approval.
 This project overlays original SYSTEM-style RPG feedback on Codeforces without
 changing its official data, submissions, forms or rating.
 
@@ -13,17 +15,18 @@ changing its official data, submissions, forms or rating.
 | Contest | Gate |
 | Accepted first solve | Verified XP, hidden cumulative progression |
 | Tags / activity | Skill affinities, active days and streaks |
+| Daily practice | Up to three local-day quest objectives |
 
 The Chrome extension is the presentation/runtime layer; the Hunter Engine
 is the authority for lifetime statistics; MongoDB remembers verified history.
-The engine's companion [technical design](https://github.com/me-mayank/CF_Hunter_System/blob/dev/hunter-progression/docs/design.md)
+The engine's companion [technical design](https://github.com/me-mayank/CF_Hunter_System/blob/dev/daily-quests/docs/design.md)
 and OpenAPI specification are the authoritative backend details.
 
 ```text
 Codeforces DOM ── content script ── SYSTEM projections (isolated Shadow DOM)
        │                │                  ↑
        │                ├─ tab sessionStorage (intent backup, reward preview, workspace)
-       │                ├─ chrome.storage.local (cached Hunter profiles)
+       │                ├─ chrome.storage.local (profiles, tracked receipts, daily quests, preferences)
        │                └─ service worker ── REST ── Hunter Engine
        └─ local public API fallback          SSE       │
                             content script ←───────────┤
@@ -67,6 +70,30 @@ or tag count. Concurrent jobs compare revisions so a stale worker cannot replace
 a newer checkpoint; replaying a processed receipt does not award twice.
 The private checkpoint is not exposed in public Hunter profiles.
 
+**Storage budget:** designed for the 512 MB MongoDB Atlas M0 budget, including
+indexes and metadata. HunterJob records expire after 48 hours. The shared
+PendingProblem metadata cache has a seven-day orphan TTL, and resolved keys are
+cleaned. The quest catalogue is one bounded shared document. No individual
+quest state is stored server-side. Actual capacity depends on profile count,
+distinct solves, indexes and workload; measure deployed usage rather than
+claiming a hard guarantee.
+
+### Delayed difficulty reconciliation
+
+A recent unrated contest first AC immediately sets solved membership and earns
+10 XP. Only a sparse pending record (canonical key, original submission ID,
+historical hunter rating, expiry, original tags) remains in the checkpoint.
+An indexed pending field acts as a problem-to-hunters inverted lookup, while
+PendingProblem caches shared public metadata. A deduplicated low-priority
+BullMQ sweep at minutes 15 and 45 checks distinct due keys in one Codeforces
+problemset snapshot, with four-hour negative caching and at most 50 hunters
+reconciled per sweep. No per-user history replay is needed. Reconciliation
+atomically awards only the remaining difference, updates rating/tag statistics,
+and removes the pending record. At expiry, unresolved rewards finalize at
+25 total XP. The 30-day policy is measured from the original submission;
+it is not a guarantee about when Codeforces assigns ratings. Backlogs/outages
+can delay cleanup. Supplemental receipts are retained for 30 days.
+
 ### 2.2 Reward and progression
 
 One first accepted solve earns the following XP, calculated at the server using
@@ -109,14 +136,16 @@ The backend is Node.js/Express with BullMQ/Redis, MongoDB Atlas, and SSE.
 | `src/content/contentScript.js`, `main.js`, `pageDetector.js` | Initialize the appropriate Codeforces HUD and listen for runtime commands. |
 | `src/content/scrapers/` | Read signed-in handle, rating/tags, and relevant DOM information without requesting credentials. |
 | `src/content/submissionTracker.js` | Prepare reward previews, capture submission intent, observe judging, reconcile receipts, and refresh profile. |
-| `src/background/service_worker.js` | REST message routing, session-based notification claims, context menus, workspace shortcut and browser popup. |
+| `src/background/service_worker.js` and `submissionRegistry.js` | REST message routing, durable cross-tab notification claims, status lookup/batched verification, context menus, keyboard commands and popup. |
 | `src/background/supportReminder.js`, `src/shared/reminderPolicy.js` | Local-only installation engagement threshold and reminder cooldowns; serialized claim for foreground quiet pages or rated practice problems, no backend traffic. |
-| `src/api/hunterApiClient.js` | Wrap profile, status, refresh, comparison, health, reward preview and submission verify APIs. |
+| `src/api/hunterApiClient.js` | Profile, status, refresh, comparison, health, reward preview, single/batch verification, delayed rewards and quest generation. |
+| `src/background/dailyQuest.js`, `src/storage/dailyQuest.js` | Device-local account/mode/date-scoped quest, locking, retry and verified completion. |
+| `src/content/profileIdentity.js` | Match viewed hunter identity; prefer DOM/API/cache photo candidates, filter URLs and use a packaged fallback. |
 | `src/content/sse/registrationStream.js` | Content-script-owned SSE stage updates and registration progress. |
 | `src/runtime/`, `src/shared/` | Pure threat, gate, comparison, reward calculations, game labels and environment settings. |
 | `src/storage/profileCache.js` | Mode-scoped cached profiles in Chrome local storage (15-minute TTL; stale values may render with refresh indication). |
 | `src/storage/rewardPreview.js`, `hudState.js`, `workspaceState.js` | Tab-local problem estimates, main HUD state and reload-persistent workspace layout/visibility/notice descriptors. Shared XP receipt content stays in the existing Chrome-local submission registry. |
-| `src/content/components/`, `src/content/hud/` | Shared shell/typography; window layout, independent animations, visibility, and notifications. |
+| `src/content/components/`, `src/content/hud/` | Shared shell/font/angular controls, window layout, fault-tolerant animation, notifications, shared SYSTEM/QUEST navigation and analysis quest entry. |
 | `src/popup/`, `options/` | Extension action popup and backend selection/dev previews. |
 
 The signed-in handle extracted from the page selects public data; it is not
@@ -153,32 +182,49 @@ and surface expand → information resolves via restrained fade (720ms). Closing
 content fades and rails collapse to a line and point (460ms). No grid build,
 large bloom, opening glitch, particle burst or sound effects. Reduced-motion
 preferences bypass the projection and idle glitch animation. Window titles are
-centred between balanced side tracks.
+centred between balanced side tracks. All reveal effects use one finite CSS
+timeline and no retained forwards opening mask, with 770ms/510ms cleanup
+deadlines. Rapid reversals apply the latest requested state; an overdue
+summon repairs the opening instead of closing it. Focus, visibilitychange and
+pageshow recover suspended transitions. No polling or engine work is added.
 
 - `×` closes only its own projection.
-- `[i]` summons a separate information window. ACKNOWLEDGE is a prominent
-  full-width, chamfered footer control outside the scroll region, using the
+- `[i]` summons a separate information window. ACKNOWLEDGE is a centered,
+  chamfered footer control outside the scroll region, using the
   HUD action font. The skill guide uses compact responsive cards and a themed
   scrollbar only if needed.
 - Option+S on macOS / Alt+S on Windows or Linux hides/restores all open projections
   with their individual animations, positions and stacking preserved in the
-  current document. A deliberately closed main HUD is summoned first, even
+  same tab across refresh/navigation. A deliberately closed main HUD is summoned first, even
   when a secondary projection is still open; acknowledged secondary windows
   are never restored. The SYSTEM nav button restores or raises the main HUD
   before closing it, and animation failures settle to the requested state.
-- The main-header diamond opens **FROM THE ARCHITECT**, a single,
+- The responsive **FROM THE ARCHITECT** header button opens a single,
   independently draggable wide SYSTEM panel with Mayank Tripathi's LinkedIn,
   GitHub and Codeforces profile links. Fresh installs automatically show it on
   the first visible Codeforces document, via a local installation-only claim
   protected by a worker lock. Updates do not auto-open it; manual reopening
   remains available without network access. The extension's toolbar icon
-  continues to open its native popup.
+  continues to open its native popup. The note is a signed digital letter
+  with a fourth-wall-breaking welcome, labeled external links, optional
+  Razorpay support and Web Store rating actions. The separate diamond
+  beside RE-ANALYZE opens Razorpay directly. The header button shortens to
+  ARCHITECT at compact widths and uses the shared angular outline/cyan hover.
+- Optional SYSTEM UPGRADE reminder: first eligible after 14 days and 20
+  distinct positive verified first solves; normally 14-day intervals with
+  a 30-day snooze. Production only, visible focused quiet home/profile or
+  rated practice problem pages, with no other secondary panels. All reminder
+  eligibility, scheduling and claims are local. The reminder is transient
+  and does not restore on navigation.
+- Full header dragging excludes interactive controls. The combined nav
+  control aligns to native Codeforces links at different font sizes.
 - Structural purple remains saturated (`#9D00FF`); text/icons use legible
   lavender (`#D7A8FF`) in affected areas. Mana number, monster class, Skills
   Required and header actions improve contrast while the bar, glass, frame,
   semantic colours and dimensions remain intact.
 - All notification projections (including WA/TLE and XP) stay until manually
-  acknowledged/closed or the page is unloaded; no expiry timer. Milestone
+  acknowledged/closed; no expiry timer. Refresh rebuilds ordinary open panels
+  from the tab workspace and submission notices from Chrome local storage. Milestone
   comparisons require the same handle and engine version, and show a whole
   level increase or higher rank tier, not migration/calibration.
 
@@ -186,7 +232,45 @@ For precise presentation rules see [SYSTEM projections](extension/docs/projectio
 [palette and component design](extension/docs/design_system.md) and the
 [UI logic guide](docs/design_system.md).
 
-## 5. Submission feedback and optimistic verification
+## 5. Daily Quest
+
+The backend generates at most three distinct checkpoint-unsolved targets near
+rating R: round and clamp R−100, R, R+200 individually to 800–2500 (unrated
+baseline 800). Search the nearest eligible rating without going below the
+lower target or above min(2500, rounded/clamped R + 400). At each rating use
+ACD Ladders first (prefer constructive algorithms, math, number theory), then
+Codeforces fallback with the same focus preference. A daily seed and
+three-bit focus mask support variety without returning solution tags.
+
+One shared bounded catalogue snapshot contains 18 bands, up to 100 ACD +
+50 CF per band, or up to 100 CF where no ACD ladder exists. Cached in RAM,
+refreshed lazily after 24 hours with one in-flight refresh per process, stale
+valid data remains usable while refreshing; backoff protects upstream
+outages. The endpoint makes a selective hunter checkpoint read and is capped
+at eight concurrent requests per process. No history sync, additional
+Redis job, quest progress table, currency or quest XP.
+
+The first visible daily page schedules generation with jitter. The service
+worker locks by mode/handle, persists a pending retry marker before network
+access, validates the result, and saves under
+`hunter-daily-quest/<mode>/<handle>` in Chrome local storage. The same record
+is reused across tabs until local-day rollover on next access. Failure uses
+a Retry-After or local cooldown. No quest history or cross-device sync.
+A matching verified tracked same-local-day AC updates local objective
+completion through the ordinary verification receipt. Repeat AC is still
+worth zero XP, even if a stale checkpoint suggested a recently solved target.
+
+The connected SYSTEM | QUEST nav displays progress; every contextual analysis
+has a synchronized quest entry. Exact assigned contest/problemset routes
+show objective status (not unrelated/Gym routes). Other signed-in CF pages
+retain QUEST access independently. Option/Alt+Q controls the single quest
+projection and Option/Alt+S controls the workspace. The quest ledger shares
+SYSTEM glass/font/frame, compact outlined ENGAGE and bright CLOSE actions.
+
+See [Daily Quest](extension/docs/daily-quests.md) and the
+[engine implementation](https://github.com/me-mayank/CF_Hunter_System/blob/dev/daily-quests/docs/design.md).
+
+## 6. Submission feedback and optimistic verification
 
 1. On a problem page, read its challenge rating and the cached Hunter rating
    (fallback to public Codeforces user info if unavailable). Prepare the same
@@ -211,8 +295,9 @@ For precise presentation rules see [SYSTEM projections](extension/docs/projectio
    fill it in when metadata arrives. The browser does not wait for the
    network's first-solve check. Non-AC shows themed feedback and no XP.
 4. Batch concurrent submission IDs using `POST /hunter/:handle/submissions/batch`;
-   the backend collects and verifies from Codeforces. A busy/cold server may
-   return 202 and the client retries with backoff. A stale preflight or stale
+   the backend collects and verifies from Codeforces. Batch returns per-ID
+   PROCESSING/VERIFIED/OUTSIDE_RECENT_HISTORY results; single-ID requests may
+   return 202. The client retries with backoff. A stale preflight or stale
    cached rating can produce an estimate mismatch, but never real XP inflation.
 5. On the verified receipt, update the same projection (confirmed amount or
    prior solve +0). If it was acknowledged already and a
@@ -222,13 +307,16 @@ For precise presentation rules see [SYSTEM projections](extension/docs/projectio
    Read a fresh authoritative profile and update the local cache; the local
    estimate never changes real XP, level or Mana.
 
-All notification deduplication and preview data are browser-session scoped;
-in-page projections do not persist across a full page unload. Network failures,
+Reward previews and ordinary layouts are tab-session scoped. The durable shared
+submission registry is Chrome-local and scoped to backend mode and signed-in
+hunter. Unacknowledged notices rebuild on navigation; tracked intents and
+acknowledged/finished tombstones have a 30-day retention policy. The document
+DOM is recreated after unload, not preserved. Network failures,
 stale data, other tabs and rejudges are reasons for provisional feedback, not
 permission to award XP client-side. The backend does not process Codeforces
 credentials, source code, or private submission data.
 
-## 6. Environment, API and validation
+## 7. Environment, API and validation
 
 | Backend mode | URL |
 |---|---|
@@ -243,9 +331,15 @@ retained, including the legacy local-backend preference. Select Development
 explicitly when testing the development engine. Development preview controls
 are enabled only in non-production modes.
 
-API surface: health check, profile, status, refresh, events and compare, plus
-`GET /hunter/:handle/reward-preview/:contestId/:index` and
-`POST /hunter/:handle/submissions/:id`. See the chosen engine's `/docs`.
+API surface: health, profile, status, refresh (including explicit `?rebuild=1`),
+events and compare, plus:
+- `GET /hunter/:handle/reward-preview/:contestId/:index`
+- `POST /hunter/:handle/submissions/:id`
+- `POST /hunter/:handle/submissions/batch` (up to 64 distinct positive IDs)
+- `GET /hunter/:handle/difficulty-rewards`
+- `GET /hunter/:handle/daily-quest?date=YYYY-MM-DD`
+
+See the chosen engine's `/docs` and the versioned backend design.
 
 Run `npm ci && npm test -- --runInBand` from `extension/`, then load the
 unpacked directory via `chrome://extensions`. Choose Development (Render),
@@ -255,7 +349,10 @@ projection layout/animation, contrast, native popup fallback and backend
 cache isolation. The dev Options UI includes actual component preview windows
 which neither persist a reward nor contact the engine. Manual production-release
 smoke tests should cover registration, cold backend, first AC, repeat AC, WA/TLE,
-multiple windows, shortcut restoration, information and diamond button.
+multiple windows, shortcut restoration, Architect button, daily quest and
+late rating reconciliation. Latest extension regression run: 168/168 tests
+(19 suites). Live browser/isolated deployment testing remains required; deploy
+the engine before publishing the extension.
 
 ### Cross-page submission tracking and delayed XP
 

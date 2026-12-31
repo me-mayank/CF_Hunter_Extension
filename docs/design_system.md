@@ -1,6 +1,6 @@
 # Hunter System UI - Design System & Architecture
 
-This document tracks analysis/scale and narrative mapping decisions for the Hunter System extension. For the implemented shell, palette, controls and notification lifetimes, see [SYSTEM Design System](../extension/docs/design_system.md) and [SYSTEM projections](../extension/docs/projection-windows.md).
+Updated 1 January 2027 (8.10.02). This document tracks analysis/scale and narrative mapping decisions for the Hunter System extension. For the implemented shell, palette, controls and notification lifetimes, see [SYSTEM Design System](../extension/docs/design_system.md) and [SYSTEM projections](../extension/docs/projection-windows.md).
 
 ## 1. Scale Distinctions: Rating vs. Mana Power
 
@@ -53,9 +53,29 @@ We use a 3-tier scale for the HUD typography to create proper focal hierarchy:
 ## 3. Progression and live submission feedback
 
 The displayed entropy-based diversity metric is not the diversity input to level
-or Mana. Engine 1.2.1 uses sustained coverage (up to ten first solves per standard
+or Mana. Engine 1.2.2 uses sustained coverage (up to ten first solves per standard
 difficulty bucket) plus a bounded verified XP bonus to prevent new-bucket spikes.
 The client cannot award XP or change those derived metrics. It calculates an
 estimated reward while the user is attempting a problem, observes final verdicts
 on the page, and reconciles with the engine's first-solve receipt. Full authoring
 and persistence rules are in [the technical design](../CF_Hunter_System_Design.md).
+
+
+## 4. Daily Quest and projection controls
+
+The connected cyan SYSTEM | QUEST navigation and compact analysis quest entry
+share one controller; exact assigned problem routes show verified objective
+status. The quest belongs to the current signed-in hunter even while another
+profile is viewed. It has its own draggable projection, objective ledger,
+segmented progress, and outlined ENGAGE/CLOSE buttons. Assignments and
+completion are device-local. See [Daily Quest](../extension/docs/daily-quests.md).
+
+Main headers expose the labeled FROM THE ARCHITECT button (ARCHITECT on compact
+HUDs) with balanced title alignment and the same angular shape as other controls.
+The separate RE-ANALYZE-adjacent diamond opens Razorpay directly. Hunter profile
+photos prefer the viewed page, then public API and cached candidates; fallback
+is packaged locally. Buttons use a single bundled Share Tech Mono font, bright
+contour and restrained hover. The shared finite CSS timeline and bounded
+cleanup recover interrupted projections without adding engine work. For
+palette, workspace persistence, keyboard controls and reminder policy see
+[SYSTEM Design System](../extension/docs/design_system.md).
