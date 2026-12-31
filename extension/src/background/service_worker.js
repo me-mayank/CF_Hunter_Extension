@@ -264,12 +264,13 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 });
 
 chrome.commands.onCommand.addListener((command, tab) => {
-    if (command !== 'toggle_system') return;
+    const type = command === 'toggle_system' ? 'TOGGLE_HUD' : command === 'toggle_quest' ? 'TOGGLE_QUEST' : null;
+    if (!type) return;
     // Capture the dispatch time before the asynchronous tab lookup, so the
     // content-side de-duplication does not depend on message latency.
     const at = Date.now();
     const send = target => {
-        if (Number.isInteger(target?.id)) chrome.tabs.sendMessage(target.id, { type: 'TOGGLE_HUD', at }).catch(() => {});
+        if (Number.isInteger(target?.id)) chrome.tabs.sendMessage(target.id, { type, at }).catch(() => {});
     };
     if (Number.isInteger(tab?.id)) send(tab);
     else chrome.tabs.query({ active: true, lastFocusedWindow: true }, tabs => send(tabs[0]));

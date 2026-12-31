@@ -47,7 +47,7 @@ export async function main() {
     try { startSubmissionTracker(); }
     catch (error) { console.warn('Hunter System: submission tracker unavailable', error); }
     registerSupportReminder({ mode, handle });
-    try { registerDailyQuests({ mode, handle }); }
+    try { registerDailyQuests({ mode, handle, analysisEntry: hud?.questEntry }); }
     catch (error) { console.warn('Hunter System: daily quests unavailable', error); }
     if (!hud) return;
 
@@ -185,7 +185,7 @@ function startRegistrationFlow(hud, handle, isColdStart, loggedInProfile) {
         narrativeHtml = `SYSTEM waking up...<br>` + narrativeHtml;
     }
     
-    narrativeHtml += `<br><button id="btn-analyze" style="background:transparent; border:1px solid var(--sys-frame-primary); color:var(--sys-frame-primary); padding:8px 16px; cursor:pointer; margin-top:16px;">ANALYZE</button>`;
+    narrativeHtml += `<br><button id="btn-analyze" type="button">ANALYZE</button>`;
     updateHUDContent(hud, narrativeHtml);
 
     const actionHandler = (e) => {

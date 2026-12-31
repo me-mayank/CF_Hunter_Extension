@@ -13,7 +13,7 @@ test('all shadow-root UI typography uses the bundled SYSTEM face, including nati
     expect(systemTokens).toMatch(/button, input, select, textarea\s*\{[^}]*font: inherit;/);
     expect(systemTokens).not.toMatch(/Orbitron|Rajdhani|Exo 2/);
     expect(read('src/content/components/SystemHeader.js')).not.toContain('font-family: monospace;');
-    expect(read('src/content/hud/hudRoot.js')).toContain('font-family: ${SYSTEM_FONT_STACK};');
+    expect(read('src/content/hud/systemNavigation.js')).toContain('font:700 13px ${SYSTEM_FONT_STACK};');
 });
 
 test('the document registers the bundled font exactly once, without loading a remote font', () => {

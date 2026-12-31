@@ -52,7 +52,9 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   600px maximum main width, responsive height. `SystemGlass`: dark translucent
   surface and subtle gradients, no backdrop blur between windows.
 - `SystemHeader`: balanced centered title, close, information where appropriate,
-  and main-header diamond opening the independent Architect note. Each independent
+  and a compact, angular FROM THE ARCHITECT button opening the independent
+  Architect note. On narrower HUDs its visible label shortens to ARCHITECT,
+  with the title remaining centred. Each independent
   window closes separately. `systemWindows.js` composes the shared frame and
   header for notices and information.
 - `floatingWindow.js` / `windowLayout.js`: drag, stacking, square-ring placement
@@ -79,7 +81,8 @@ Keep skill/threat colours distinct and use visible hover/focus states.
 - Architect note: main-width (600px maximum), same frame and independent
   acknowledgement action; author Mayank Tripathi and three external profile
   links. Fresh installs claim a one-time local welcome on the first visible
-  Codeforces document; both diamonds reopen it on demand. The optional
+  Codeforces document; the main-header FROM THE ARCHITECT button reopens it on
+  demand. The profile action diamond beside RE-ANALYZE opens Razorpay directly. The optional
   “Want more features?” button opens the Razorpay contribution page in a separate tab;
   “Rate on Chrome Web Store” opens the extension's review page.
 - SYSTEM UPGRADE reminder: voluntary contribution and rating actions, neutral

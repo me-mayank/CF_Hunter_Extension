@@ -29,14 +29,33 @@ or opening glitch. The existing purple frame and dimensions are unchanged.
 Sound playback and sound controls remain disabled.
 The reduced-motion preference bypasses projection and idle glitch animation.
 
+The reveal and collapse run on one CSS timeline (surface mask, energy
+point, line, rails and content), with no Web Animations API promise or
+animation-end event required to settle window state. Opening animations use
+backwards-only fill: the resting surface is fully visible and unmasked.
+The window controller clears transition classes at the nominal duration
+plus a 50ms paint allowance (770ms opening, 510ms closing). A reversal
+during an active transition immediately commits the latest requested
+state rather than replaying the interrupted sequence. Retrying an overdue
+opening repairs it instead of interpreting the summon as a close. A superseded
+transition cannot hide a subsequently reopened panel. Visibility changes,
+page restoration and focus repair interrupted/expired transitions before
+they can strand a window. Animations are skipped in hidden documents.
+These safeguards apply to the main analysis, daily quest, Architect note,
+information and reward projections. No polling or server work is added.
+
 ## Controls and reward notifications
 
 - Window titles are centred between equal-width side tracks so action buttons
   and decorations cannot offset them; long headings wrap within their own track.
 - × closes only its own projection. The main HUD can be summoned again from SYSTEM.
 - [i] opens a separate information projection, which stays open until closed.
-- The main-header diamond opens the native browser extension popup. If unavailable,
-  the same manifest popup opens in a focused standalone window.
+- The main-header FROM THE ARCHITECT action opens the independent Architect
+  note locally. It shares the hollow angular SYSTEM button shape, with cyan
+  hover/focus and a restrained reduced-motion-aware text glitch. Its label
+  becomes ARCHITECT on narrower HUDs; at the smallest widths the centred title
+  occupies a separate row. The profile diamond beside RE-ANALYZE still opens
+  the Razorpay contribution page directly.
 - Readable lavender foreground (`#D7A8FF`) distinguishes controls, Threat Analysis
   monster classification, required skills and Mana value from structural purple.
   The original rail colours, glass, typography and Mana bar are unchanged.

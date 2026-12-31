@@ -20,22 +20,34 @@ export function createWorkspaceShortcutHandler(toggle, now = () => Date.now()) {
     };
 }
 
-export function isWorkspaceShortcut(event) {
-    // Option+S on macOS can produce a special character; code is physical.
-    return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === 'KeyS';
+function isOptionShortcut(event, code) {
+    // macOS Option combinations can emit a different character; code is physical.
+    return event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && event.code === code;
+}
+
+export const isWorkspaceShortcut = event => isOptionShortcut(event, 'KeyS');
+export const isQuestShortcut = event => isOptionShortcut(event, 'KeyQ');
+
+function registerShortcut(toggle, matches, messageType) {
+    const handle = createWorkspaceShortcutHandler(toggle);
+    document.addEventListener('keydown', event => {
+        if (!matches(event)) return;
+        event.preventDefault();
+        if (!event.repeat) handle('keyboard');
+    }, true);
+    chrome.runtime.onMessage.addListener(request => {
+        if (request.type === messageType) handle('command', request.at);
+    });
 }
 
 let registered = false;
 export function registerWorkspaceShortcut() {
     if (registered) return;
     registered = true;
-    const handle = createWorkspaceShortcutHandler(toggleWorkspace);
-    document.addEventListener('keydown', event => {
-        if (!isWorkspaceShortcut(event)) return;
-        event.preventDefault();
-        if (!event.repeat) handle('keyboard');
-    }, true);
-    chrome.runtime.onMessage.addListener(request => {
-        if (request.type === 'TOGGLE_HUD') handle('command', request.at);
-    });
+    registerShortcut(toggleWorkspace, isWorkspaceShortcut, 'TOGGLE_HUD');
+}
+
+// Registered only when a signed-in hunter actually has a quest launcher.
+export function registerQuestShortcut(toggle) {
+    registerShortcut(toggle, isQuestShortcut, 'TOGGLE_QUEST');
 }

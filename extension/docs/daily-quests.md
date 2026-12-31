@@ -1,10 +1,29 @@
 # Daily quest
 
-The **QUEST** navigation button appears for signed-in hunters on Codeforces
-pages, whether or not the main analysis HUD is supported. The first visible
+The **SYSTEM | QUEST** control shares a single cyan outline, font, alignment
+and text-glitch effect on Hunter, Monster and Gate analysis pages. Its two
+segments toggle their own windows independently. The QUEST segment remains
+available on other Codeforces pages for signed-in hunters, even where no
+contextual analysis is supported. One fixed control is used when no native
+menu is present.
+
+Every analysis frame contains a compact DAILY QUEST module with the current
+hunter's local completion count and an OPEN/CLOSE action, synchronized with
+the navigation and the existing keyboard shortcut. Matching assigned problem
+pages display a DAILY QUEST OBJECTIVE marker, with incomplete/cleared status
+based on verified local completion. Both contest and problemset URLs match by
+contest ID and problem index; unrelated/gym problems do not match. The module
+survives replacement of loading and analysis content. It reads the same daily
+record: no extra engine request, Redis command or database entry is needed.
+
+The first visible
 visit automatically requests a quest in the background; no automatic quest
 popup interrupts practice or contests. Open the independent projection with
-the button; its layout and open/hidden state use the existing workspace.
+the button or Option+Q (macOS) / Alt+Q (Windows/Linux). The same control
+closes the quest independently; reopening reuses the existing projection and
+dragged position in the current tab. The shared workspace shortcut (Option/Alt+S)
+still hides/restores all logically open panels. Only open windows are restored
+on page reload. Its layout and open/hidden state use the existing workspace.
 
 - A quest contains up to three unsolved-by-checkpoint, rated problems near the
   user's current Codeforces rating, with direct Codeforces problem links.
@@ -32,7 +51,15 @@ the button; its layout and open/hidden state use the existing workspace.
   the existing analysis flow.
 - Deploy the new engine before publishing the extension.
 
-The projection uses an equal, proportional action column (104–136px on
-ordinary layouts), 40px-high ENGAGE actions with 14px text, and a compact
-secondary CLOSE button rather than a full-width footer. At narrow viewports
-the controls wrap below their target without overflowing the glass panel.
+The projection retains the original SYSTEM glass, purple/cyan frame, shared
+colour tokens, font and drag/close behaviour. Its interior is an objective
+ledger: aligned check markers, problem names and difficulty, per-target
+[0/1] or [1/1] indicators, and compact ENGAGE actions (104–124px wide,
+38px high) with hollow angular outlines and transparent interiors. A segmented progress meter shows the number of cleared
+objectives; green denotes completion. A centred secondary CLOSE button
+remains outside the scrolling content and uses the same bright angular outline
+as the other SYSTEM buttons. On narrow screens actions wrap below
+their target without overflowing the panel. No quest data or XP logic changes
+are required for the presentation.
+
+All SYSTEM window title bands can be dragged across their full width; interactive header controls are excluded from drag capture.

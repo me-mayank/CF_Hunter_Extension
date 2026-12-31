@@ -1,4 +1,4 @@
-import { PROJECTION_OPEN_MS, PROJECTION_CLOSE_MS } from '../hud/projectionMotion.js';
+import { PROJECTION_OPEN_MS, PROJECTION_CLOSE_MS, projectionKeyframes } from '../hud/projectionMotion.js';
 
 // One tiny energy point and a luminous line outside the surface mask.
 // No particles, rings, large bloom, sweeping flashes or screen shake.
@@ -25,20 +25,32 @@ export const projectionStyles = `
         box-shadow:0 0 5px var(--sys-glow);
     }
 
+    /* Resting windows are always unmasked. Opening uses no forwards fill,
+       so even a delayed JavaScript timer cannot keep its surface clipped. */
+    [data-projection-surface] { opacity:1; clip-path:none; }
+    :host(.projection-opening) [data-projection-surface] {
+        animation:surface-reveal ${PROJECTION_OPEN_MS}ms linear backwards;
+    }
+    :host(.projection-closing) [data-projection-surface] {
+        animation:surface-dismiss ${PROJECTION_CLOSE_MS}ms linear both;
+    }
+    ${projectionKeyframes(true)}
+    ${projectionKeyframes(false)}
+
     :host(.projection-opening) .projection-seed {
-        animation:seed-reveal ${PROJECTION_OPEN_MS}ms both;
+        animation:seed-reveal ${PROJECTION_OPEN_MS}ms backwards;
     }
     :host(.projection-closing) .projection-seed {
         animation:seed-dismiss ${PROJECTION_CLOSE_MS}ms both;
     }
     :host(.projection-opening) .projection-line {
-        animation:line-reveal ${PROJECTION_OPEN_MS}ms both;
+        animation:line-reveal ${PROJECTION_OPEN_MS}ms backwards;
     }
     :host(.projection-closing) .projection-line {
         animation:line-dismiss ${PROJECTION_CLOSE_MS}ms both;
     }
     :host(.projection-opening) .content-slot {
-        animation:content-reveal ${PROJECTION_OPEN_MS}ms both;
+        animation:content-reveal ${PROJECTION_OPEN_MS}ms backwards;
     }
     :host(.projection-closing) .content-slot {
         animation:content-dismiss ${PROJECTION_CLOSE_MS}ms both;
@@ -47,10 +59,10 @@ export const projectionStyles = `
     /* The existing frame rails follow the moving mask rather than flying
        outward as separate pieces. */
     :host(.projection-opening) .top-construct {
-        animation:top-reveal ${PROJECTION_OPEN_MS}ms both;
+        animation:top-reveal ${PROJECTION_OPEN_MS}ms backwards;
     }
     :host(.projection-opening) .bottom-construct {
-        animation:bottom-reveal ${PROJECTION_OPEN_MS}ms both;
+        animation:bottom-reveal ${PROJECTION_OPEN_MS}ms backwards;
     }
     :host(.projection-closing) .top-construct {
         animation:top-dismiss ${PROJECTION_CLOSE_MS}ms both;
@@ -108,6 +120,8 @@ export const projectionStyles = `
     }
     @media (prefers-reduced-motion: reduce) {
         .projection-seed, .projection-line { display:none; }
+        :host(.projection-opening) [data-projection-surface],
+        :host(.projection-closing) [data-projection-surface],
         :host(.projection-opening) .content-slot,
         :host(.projection-closing) .content-slot,
         :host(.projection-opening) .top-construct,

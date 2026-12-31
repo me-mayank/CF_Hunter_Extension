@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 import { PROJECTION_CLOSE_MS } from '../src/content/hud/projectionMotion.js';
-import { toggleWorkspace, restoreWorkspace, isWindowVisible, unregisterWindow } from '../src/content/hud/floatingWindow.js';
+import { toggleWorkspace, restoreWorkspace, isWindowVisible, unregisterWindow, PROJECTION_SETTLE_GRACE_MS } from '../src/content/hud/floatingWindow.js';
 
 // These tests exercise the actual notification UI wiring and lifetime without
 // needing a Chromium extension context. Only the decorative frame/header DOM
@@ -65,7 +65,7 @@ beforeEach(() => {
     globalThis.innerWidth = 1440;
     globalThis.innerHeight = 900;
     globalThis.window = { addEventListener: jest.fn() };
-    globalThis.matchMedia = () => ({ matches: false });
+    globalThis.matchMedia = () => ({ matches: true });
     globalThis.document = { createElement: () => new Element(), body: new Element() };
 });
 afterEach(async () => {
@@ -91,9 +91,15 @@ function acknowledge(projection) {
 test('acknowledging info closes only that projection and never restores it with the shortcut', async () => {
     const info = track(showSystemInfo('HUNTER LEVEL', 'Level details'));
     const xp = track(showSystemWindow('MONSTER DEFEATED', 'Reward confirmed', { xp: 50 }));
-    await acknowledge(info);
+    globalThis.matchMedia = () => ({ matches: false });
+    const closing = acknowledge(info);
+    expect(info.panel.classList.add).toHaveBeenCalledWith('projection-closing');
+    expect(info.panel.isConnected).toBe(true);
+    await jest.advanceTimersByTimeAsync(PROJECTION_CLOSE_MS + PROJECTION_SETTLE_GRACE_MS);
+    await closing;
     expect(info.panel.isConnected).toBe(false);
-    expect(info.panel.animate.mock.calls.at(-1)[1].duration).toBe(PROJECTION_CLOSE_MS);
+    expect(info.panel.animate).not.toHaveBeenCalled();
+    globalThis.matchMedia = () => ({ matches: true });
     expect(isWindowVisible(xp.panel)).toBe(true);
     await toggleWorkspace();
     await toggleWorkspace();
@@ -150,7 +156,7 @@ test('skills guide has all six specialties with a single readable scroll region 
     }
     expect(shadow.innerHTML).not.toContain('max-height:50vh');
     expect(shadow.innerHTML).toContain('scrollbar-color:#b46cff');
-    expect(shadow.innerHTML).toContain('min-height:44px');
+    expect(shadow.innerHTML).toContain('min-height:40px');
     expect(shadow.innerHTML).toContain('<div class="window-footer"><button class="acknowledge system-action"');
     expect(html).not.toContain('ACKNOWLEDGE');
     await acknowledge(skills);
@@ -163,14 +169,15 @@ test('information and reward acknowledgement use the same angular SYSTEM control
     for (const projection of [info, xp]) {
         const html = projection.panel.children[0].shadowRoot.innerHTML;
         const buttonStyles = html.slice(html.indexOf('            .system-action {'), html.indexOf('            .glitching {'));
-        expect(buttonStyles).toContain('font:400 15px/1.4 var(--sys-font-secondary)');
-        expect(buttonStyles).toContain('letter-spacing:1px');
+        expect(buttonStyles).toContain('font:400 14px/1.4 var(--sys-font-secondary)');
+        expect(buttonStyles).toContain('letter-spacing:.65px');
         expect(buttonStyles).not.toContain('var(--sys-font-primary)');
         expect(buttonStyles).toContain('color:var(--sys-text)');
-        expect(buttonStyles).toContain('background-color:var(--sys-frame-dark)');
+        expect(buttonStyles).toContain('background-color:transparent');
+        expect(buttonStyles).not.toContain('background-color:var(--sys-frame-dark)');
         expect(buttonStyles).toContain('background-color:var(--sys-glass-border)');
         expect(buttonStyles).toContain('clip-path:polygon(');
-        expect(buttonStyles).toContain('min-height:44px');
+        expect(buttonStyles).toContain('min-height:40px');
         expect(buttonStyles).toContain('.system-action:focus-visible');
         expect(buttonStyles).not.toContain('linear-gradient');
     }
@@ -236,7 +243,7 @@ test('Architect note uses the shared wide frame, exact author, safe external pro
     const note = track(showArchitectNote());
     const html = note.content.innerHTML;
     expect(note.panel.style.cssText).toContain('min(600px, calc(100vw - 24px))');
-    expect(html).toContain('Mayank Tripathi');
+    expect(html).toContain('<span class="architect-name">— Mayank Tripathi</span>');
     expect(html).toContain('The SYSTEM may be keeping score, but the real character development is happening on your side of the screen.');
     for (const url of ['https://www.linkedin.com/in/mayank-tripathi-ba4917327/', 'https://github.com/me-mayank', 'https://codeforces.com/profile/me_mayank20']) {
         expect(html).toContain('href="' + url + '" target="_blank" rel="noopener noreferrer"');
@@ -251,8 +258,18 @@ test('Architect note uses the shared wide frame, exact author, safe external pro
     expect(html.match(/<a class="system-action" href=/g)).toHaveLength(3);
     const styles = note.panel.children[0].shadowRoot.innerHTML;
     expect(styles).toContain('.system-action::before, .system-action::after');
-    expect(styles).toContain('clip-path:polygon(8px 0');
-    expect(styles).toContain('background-color:var(--sys-frame-dark)');
+    expect(styles).toContain('clip-path:polygon(evenodd,');
+    expect(styles).toContain('background-color:transparent');
+    expect(styles).toMatch(/\.architect-signature\s*\{[^}]*justify-content:flex-end; text-align:right;/);
+    expect(styles).toMatch(/\.architect-section\s*\{[^}]*max-width:444px; margin:0 auto;/);
+    expect(styles).toContain('display:flex; flex-wrap:wrap; justify-content:center; gap:8px;');
+    expect(styles).toContain('flex:1 1 112px; max-width:min(142px,100%)');
+    expect(styles).toContain('flex:1 1 190px; max-width:min(218px,100%)');
+    expect(html).toContain('id="architect-channels">Architect\'s Channels</h2>');
+    expect(html).toContain('id="architect-evolution">Shape the SYSTEM</h2>');
+    expect(html.indexOf('— Mayank Tripathi')).toBeLessThan(html.indexOf('id="architect-channels"'));
+    expect(html).toContain('aria-labelledby="architect-evolution"');
+    expect(html).toContain('class="architect-actions"');
     expect(styles).toContain('<button class="acknowledge system-action"');
     expect(showArchitectNote()).toBe(note);
     await acknowledge(note);

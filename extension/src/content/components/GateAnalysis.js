@@ -225,6 +225,7 @@ export class GateAnalysis {
                 .delay-5 { animation-delay: 0.5s; }
             </style>
 
+            <div id="header-container"></div>
             <div class="status-container">
                 <div class="gate-title anim-seq delay-2">${analysis.gateName}</div>
                 
@@ -246,6 +247,9 @@ export class GateAnalysis {
                 </div>
             </div>
         `;
+
+        const header = new SystemHeader('GATE ANALYSIS');
+        this.shadowRoot.getElementById('header-container').appendChild(header.element);
 
         // Animate Numbers
         setTimeout(() => {
