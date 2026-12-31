@@ -93,10 +93,10 @@ by the engine; the broader frontend mapping guides problem-solving.
 The HUD never claims global clear rates or attempt counts that it cannot obtain.
 Verified XP uses rating difference, not fixed rewards per threat tier:
 `round(clamp(100 × 2^((problemRating − hunterRating) / 400), 10, 500))`.
-Unrated first solve = 25; duplicate AC or failed verdict = 0 with no penalties.
+Fresh unrated first solve = 10 guaranteed XP, later reconciled to the official reward (or 25 total XP after 30 days); duplicate AC or failed verdict = 0 with no penalties.
 The browser prepares an estimate and labels it Estimated; the server is the
 authority for verified XP/level/Mana. An engine receipt updates the existing
 window or shows an XP CORRECTION if a numeric estimate already acknowledged
 differs. No "Verifying first-solve XP…" wait screen. Do not show a guessed
 number when the problem metadata is unknown. XP remains transient, and general
-notification visibility lasts until explicit acknowledgement/close or navigation.
+submission and delayed-reward notices are persisted across navigation until explicit acknowledgement/close.

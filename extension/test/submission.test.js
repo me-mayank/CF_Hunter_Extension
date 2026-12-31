@@ -5,7 +5,7 @@ const cached = { currentRating: 1200, hunterLevel: 8 };
 const fresh = { currentRating: 1200, hunterLevel: 9 };
 const setCachedProfile = jest.fn();
 const getCachedProfile = jest.fn(async () => cached);
-jest.unstable_mockModule('../src/content/hud/systemWindows.js', () => ({ showSystemWindow, checkMilestones: jest.fn() }));
+jest.unstable_mockModule('../src/content/hud/systemWindows.js', () => ({ showSystemWindow, dismissSystemWindow: jest.fn(), checkMilestones: jest.fn() }));
 jest.unstable_mockModule('../src/storage/profileCache.js', () => ({ getCachedProfile, setCachedProfile }));
 jest.unstable_mockModule('../src/content/scrapers/profileScraper.js', () => ({ scrapeLoggedInHandle: () => 'Mayank' }));
 const { startSubmissionTracker, matchSubmission, readVerdict } = await import('../src/content/submissionTracker.js');
@@ -417,4 +417,53 @@ test('late submission metadata fills the immediate AC window while the engine is
         expect(showSystemWindow.mock.calls[1][2]).toMatchObject({ key: 'submission-208', xp: 50, detail: 'Estimated' });
         expect(fetch).toHaveBeenCalledTimes(1);
     } finally { page.cleanup(); }
+});
+
+test('a different Codeforces page resumes four shared pending submissions and publishes all final notices', async () => {
+    const page = livePage({ pathname: '/blog/entry/123' });
+    const time = Date.now();
+    const intents = [21, 22, 23, 24].map((id, i) => ({
+        handle: 'mayank', id, token: 'form-' + id, started: time, contest: '1',
+        index: String.fromCharCode(65 + i), rating: 1600, rewardHint: { hunterRating: 1200 }
+    }));
+    const rows = intents.map((intent, i) => ({
+        ...sample, id: intent.id, creationTimeSeconds: Math.floor(time / 1000),
+        problem: { contestId: 1, index: intent.index, rating: 1600 },
+        verdict: i === 1 ? 'WRONG_ANSWER' : 'OK'
+    }));
+    const published = [];
+    globalThis.chrome.storage = { local: {} };
+    globalThis.chrome.runtime.onMessage = { addListener: jest.fn() };
+    globalThis.window.addEventListener = jest.fn();
+    const intervals = [];
+    const original = globalThis.setInterval;
+    const intervalSpy = jest.spyOn(globalThis, 'setInterval').mockImplementation((...args) => {
+        const timer = original(...args);
+        intervals.push(timer);
+        return timer;
+    });
+    page.sendMessage.mockImplementation(async req => {
+        if (req.type === 'TRACKER_LIST') return { intents, notices: [] };
+        if (req.type === 'TRACKER_RECENT') return rows;
+        if (req.type === 'TRACKER_PUBLISH') { published.push(req.notice); return true; }
+        if (req.type === 'TRACKER_PROFILE') return { ok: true, data: fresh };
+        if (req.type === 'SYNC_SUBMISSION') {
+            const verdict = rows.find(row => row.id === req.id).verdict;
+            return { ok: true, data: { id: req.id, status: 'VERIFIED', xp: verdict === 'OK' ? 200 : 0, verdict } };
+        }
+        return true;
+    });
+    try {
+        startSubmissionTracker();
+        for (let i = 0; i < 6; i++) await flushTasks();
+        expect(new Set(published.map(n => n.key))).toEqual(new Set(['submission-21', 'submission-22', 'submission-23', 'submission-24']));
+        expect(published.filter(n => n.phase === 'verdict' && n.options.xp === 200)).toHaveLength(3);
+        expect(page.sendMessage.mock.calls.filter(([req]) => req.type === 'TRACKER_FINISH')).toHaveLength(4);
+        expect(fetch).not.toHaveBeenCalled();
+    } finally {
+        for (const timer of intervals) clearInterval(timer);
+        intervalSpy.mockRestore();
+        page.cleanup();
+        delete globalThis.chrome.storage;
+    }
 });

@@ -1,7 +1,107 @@
 import { getBackendMode } from '../shared/constants.js';
-import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission, getRewardPreview } from '../api/hunterApiClient.js';
+import { getHunter, getStatus, refreshHunter, compareHunters, healthz, syncSubmission, syncSubmissionBatch, getDifficultyRewards, getRewardPreview } from '../api/hunterApiClient.js';
+
+import { setCachedProfile } from '../storage/profileCache.js';
+import { createSubmissionRegistry, createSharedStatusLookup, createSyncBatcher } from './submissionRegistry.js';
 
 console.log("Hunter System: Service Worker loaded.");
+
+const registry = createSubmissionRegistry({
+    storage: chrome.storage.local,
+    withLock: (name, fn) => navigator.locks.request(name, fn)
+});
+const sharedStatus = createSharedStatusLookup(async (handle, oldestId) => {
+    const rows = [];
+    // Only page deeper when a known pending submission is older than the
+    // current result window. Keep one batched lookup shared across tabs.
+    for (let from = 1; from <= 401; from += 100) {
+        const url = new URL('https://codeforces.com/api/user.status');
+        url.search = new URLSearchParams({ handle, from, count: 100 });
+        const response = await fetch(url, { signal: AbortSignal.timeout(6000) });
+        const body = await response.json();
+        if (body.status !== 'OK' || !Array.isArray(body.result)) throw new Error('Codeforces status unavailable');
+        rows.push(...body.result);
+        if (!oldestId || body.result.length < 100 || body.result.at(-1).id <= oldestId) break;
+        await new Promise(resolve => setTimeout(resolve, 2100));
+    }
+    return rows;
+});
+const batchSync = createSyncBatcher(syncSubmissionBatch, syncSubmission);
+const difficultyChecks = new Map();
+const profileRequests = new Map();
+async function trackerProfile(mode, handle) {
+    const key = mode + '/' + handle;
+    const cached = profileRequests.get(key);
+    if (cached && Date.now() - cached.at < 2000) return cached.promise;
+    const promise = getHunter(handle);
+    profileRequests.set(key, { at: Date.now(), promise });
+    if (profileRequests.size > 64) profileRequests.delete(profileRequests.keys().next().value);
+    return promise;
+}
+
+async function notifyForeground(notice) {
+    const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true, url: 'https://codeforces.com/*' });
+    for (const tab of tabs) await chrome.tabs.sendMessage(tab.id, { type: 'TRACKER_NOTICE', notice }).catch(() => {});
+}
+
+async function pullDifficulty(mode, handle) {
+    const key = mode + '/' + handle;
+    const last = difficultyChecks.get(key);
+    if (last && Date.now() - last < 5 * 60000) return;
+    difficultyChecks.set(key, Date.now());
+    if (difficultyChecks.size > 64) difficultyChecks.delete(difficultyChecks.keys().next().value);
+    const response = await getDifficultyRewards(handle, mode);
+    if (!response?.ok || !Array.isArray(response.data)) return;
+    let newReward = false;
+    for (const receipt of response.data) {
+        if (!Number.isSafeInteger(receipt.id) || !Number.isFinite(receipt.xp) || receipt.xp <= 0) continue;
+        const key = 'difficulty-' + receipt.id;
+        let problem = 'Problem';
+        try { const [contest, , index] = JSON.parse(receipt.key); problem = contest + '-' + index; } catch {}
+        const notice = await registry.publish(mode, handle, { key, phase: 'verified',
+            title: '◆ DIFFICULTY REWARD', message: '+' + receipt.xp + ' XP',
+            options: { key, xp: receipt.xp, color: 'var(--sys-color-level)', submissionNotice: true,
+                detail: problem + (receipt.rating ? ' · Rating ' + receipt.rating : ' · Unrated reward finalized') } });
+        if (notice) { newReward = true; await notifyForeground(notice); }
+    }
+    // One profile refresh for an entire batch of newly surfaced delayed
+    // rewards, never one extra request per supplemental notification.
+    if (newReward) {
+        const fresh = await trackerProfile(mode, handle);
+        if (fresh?.ok && await getBackendMode() === mode) await setCachedProfile(handle, fresh.data);
+    }
+}
+
+async function trackerRequest(request) {
+    const mode = await getBackendMode();
+    const handle = String(request.handle || '').toLowerCase();
+    if (!/^[a-z0-9_.-]{1,24}$/i.test(handle)) return null;
+    switch (request.type) {
+    case 'TRACKER_SAVE': return registry.save(mode, handle, request.intent, request.bind);
+    case 'TRACKER_FINISH': return registry.finish(mode, handle, request.intent);
+    case 'TRACKER_LIST': {
+        // Metadata refresh is detached from the foreground tracker; it cannot
+        // delay a live verdict or the restoration of local notifications.
+        if (request.checkDifficulty) pullDifficulty(mode, handle).catch(() => {});
+        return registry.list(mode, handle);
+    }
+    case 'TRACKER_PROFILE': return trackerProfile(mode, handle);
+    case 'TRACKER_RECENT': return sharedStatus(handle, request.oldestId);
+    case 'TRACKER_PUBLISH': {
+        const notice = await registry.publish(mode, handle, request.notice);
+        if (notice) await notifyForeground(notice);
+        return true;
+    }
+    case 'TRACKER_ACK': {
+        await registry.acknowledge(mode, handle, request.key);
+        const tabs = await chrome.tabs.query({ url: 'https://codeforces.com/*' });
+        for (const tab of tabs) chrome.tabs.sendMessage(tab.id, { type: 'TRACKER_DISMISS', handle, key: request.key }).catch(() => {});
+        return true;
+    }
+    default: return null;
+    }
+}
+
 
 chrome.runtime.onInstalled.addListener(() => {
     chrome.contextMenus.create({
@@ -63,6 +163,10 @@ async function openExtensionPopup(sender) {
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request.type?.startsWith('TRACKER_')) {
+        trackerRequest(request).then(sendResponse, () => sendResponse(null));
+        return true;
+    }
     if (request.type === 'CLAIM_NOTIFICATION') {
         claimNotification(request).then(sendResponse, () => sendResponse(false));
         return true;
@@ -72,7 +176,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         return true;
     }
     if (request.type === 'SYNC_SUBMISSION') {
-        syncSubmission(request.handle, request.id).then(sendResponse);
+        getBackendMode().then(mode => batchSync(mode, request.handle, request.id)).then(sendResponse, () => sendResponse({ ok: false, reason: 'UNREACHABLE' }));
         return true;
     }
     if (request.type === 'GET_HUNTER') {

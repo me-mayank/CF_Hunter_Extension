@@ -22,7 +22,7 @@ and OpenAPI specification are the authoritative backend details.
 ```text
 Codeforces DOM ── content script ── SYSTEM projections (isolated Shadow DOM)
        │                │                  ↑
-       │                ├─ tab sessionStorage (submission intent, reward preview)
+       │                ├─ tab sessionStorage (intent backup, reward preview)
        │                ├─ chrome.storage.local (cached Hunter profiles)
        │                └─ service worker ── REST ── Hunter Engine
        └─ local public API fallback          SSE       │
@@ -76,7 +76,7 @@ rating at the actual submission time:
 round(clamp(100 × 2^((problemRating − hunterRating) / 400), 10, 500))
 ```
 
-Before the first rating event, use 800. First unrated solve = 25 XP; duplicate AC
+Before the first rating event, use 800. Fresh unrated solve = 10 guaranteed XP, then reconciled to official difficulty or 25 XP at 30-day expiry; duplicate AC
 and non-AC = 0 XP (no penalties). Example: rating 1200, solve 800 → 50 XP;
 solve 1200 → 100 XP; solve 1600 → 200 XP.
 
@@ -187,26 +187,26 @@ For precise presentation rules see [SYSTEM projections](extension/docs/projectio
    request in parallel, cached for five minutes. Prior solve membership is a
    hint, not an award or reservation; a checkpoint could be stale.
 2. Capture the submit form intent (handle, problem identity, time, previous
-   submission boundary and the pre-submission solve hint) in sessionStorage.
+   submission boundary and the pre-submission solve hint) in a shared registry with a tab-local backup.
    Freeze prior evidence so a late preflight does not count the current AC as
    a prior solve. Bind a specific matching owned submission by ID and watch
    its DOM row, including verdict text, attributes and class changes. Also
    watch pending owned status rows for submissions initiated elsewhere.
    Codeforces recent-submission API polling runs independently as fallback;
    pending verdicts are silent and old final rows are not replayed.
-3. On the final verdict, claim notification by mode/handle/ID/phase in
-   `chrome.storage.session` via a service-worker lock to avoid cross-tab
-   duplicates. On AC show the prepared XP immediately with a small Estimated
+3. On the final verdict, persist the notification by mode/handle/ID/phase in
+   `chrome.storage.local` via a service-worker lock to avoid cross-tab
+   duplicates and restore unacknowledged notices on navigation. On AC show the prepared XP immediately with a small Estimated
    label, or +0 XP for known previously solved. If reliable metadata is
    unknown, immediately show the verdict without fabricating a number, then
    fill it in when metadata arrives. The browser does not wait for the
    network's first-solve check. Non-AC shows themed feedback and no XP.
-4. Send `POST /hunter/:handle/submissions/:id` with only the identifier;
+4. Batch concurrent submission IDs using `POST /hunter/:handle/submissions/batch`;
    the backend collects and verifies from Codeforces. A busy/cold server may
    return 202 and the client retries with backoff. A stale preflight or stale
    cached rating can produce an estimate mismatch, but never real XP inflation.
 5. On the verified receipt, update the same projection (confirmed amount or
-   prior solve +0). If it was acknowledged already in this document and a
+   prior solve +0). If it was acknowledged already and a
    numeric estimate differs, show a separate XP CORRECTION. Matching receipts
    do not reopen acknowledged windows. A pending sync is retained/retried on
    navigation; a receipt outside retained history is explicitly reported.
@@ -247,3 +247,20 @@ cache isolation. The dev Options UI includes actual component preview windows
 which neither persist a reward nor contact the engine. Manual production-release
 smoke tests should cover registration, cold backend, first AC, repeat AC, WA/TLE,
 multiple windows, shortcut restoration, information and diamond button.
+
+### Cross-page submission tracking and delayed XP
+
+The extension-wide registry in chrome.storage.local is keyed by backend mode
+and signed-in handle. It retains candidate form tokens, bound submission IDs,
+notices, and acknowledgement tombstones across page navigation and service
+worker suspension. The service worker serializes registry writes, coalesces
+Codeforces status lookups, batches concurrent verification requests, and
+publishes durable notices to the current foreground Codeforces page. An active
+page also restores notices and pending intents on navigation/focus. Tracking
+pauses when no Codeforces page remains and resumes when the hunter returns.
+
+The DOM still provides immediate local verdict evidence; backend verification
+determines XP. The shared rating-reward feed is checked at most every five
+minutes per hunter while Codeforces is open (service-worker restart can reset
+the in-memory throttle). Supplemental receipts are retained by the engine for
+30 days. Once delivered, notices remain local until acknowledgment.

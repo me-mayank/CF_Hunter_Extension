@@ -1,4 +1,4 @@
-import { backendURL } from '../shared/constants.js';
+import { backendURL, BACKEND_URLS } from '../shared/constants.js';
 
 /**
  * Normalizes responses to { ok: true, data } or { ok: false, reason, ... }
@@ -48,8 +48,8 @@ export async function healthz() {
     return fetchWithColdStartDetection(`${await backendURL()}/healthz`);
 }
 
-export async function syncSubmission(handle, id) {
-    return fetchWithColdStartDetection(`${await backendURL()}/hunter/${encodeURIComponent(handle)}/submissions/${Number(id)}`, { method: 'POST' });
+export async function syncSubmission(handle, id, mode) {
+    return fetchWithColdStartDetection(`${mode ? BACKEND_URLS[mode] : await backendURL()}/hunter/${encodeURIComponent(handle)}/submissions/${Number(id)}`, { method: 'POST' });
 }
 
 export async function getRewardPreview(handle, contest, index) {
@@ -57,4 +57,16 @@ export async function getRewardPreview(handle, contest, index) {
         `${await backendURL()}/hunter/${encodeURIComponent(handle)}/reward-preview/${encodeURIComponent(contest)}/${encodeURIComponent(index)}`,
         { signal: AbortSignal.timeout(45000) }
     );
+}
+
+export async function syncSubmissionBatch(handle, ids, mode) {
+    return fetchWithColdStartDetection(`${mode ? BACKEND_URLS[mode] : await backendURL()}/hunter/${encodeURIComponent(handle)}/submissions/batch`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids }),
+        signal: AbortSignal.timeout(30000)
+    });
+}
+export async function getDifficultyRewards(handle, mode) {
+    return fetchWithColdStartDetection(`${mode ? BACKEND_URLS[mode] : await backendURL()}/hunter/${encodeURIComponent(handle)}/difficulty-rewards`, {
+        signal: AbortSignal.timeout(15000)
+    });
 }
