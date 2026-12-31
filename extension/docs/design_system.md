@@ -63,7 +63,14 @@ Keep skill/threat colours distinct and use visible hover/focus states.
   information projections, thin scroll track when required. Body content scrolls
   without hiding the action. No dismissal timers.
 - Workspace shortcut: Option+S / Alt+S hides/restores existing projections,
-  preserving their positions, stack and acknowledgement state in the document.
+  preserving their positions, stack and acknowledgement state across page
+  reloads and same-tab Codeforces navigation. The browser-tab session snapshot
+  stores open-window descriptors, coordinates, stacking and hidden state;
+  profile/mode changes do not restore another hunter's snapshot. Information
+  markup is rebuilt from the extension catalog. Shared submission rewards use
+  the existing Chrome-local registry (only their layout is stored per tab).
+  Acknowledged windows are removed synchronously; submission acknowledgements
+  survive refresh and revised XP may appear under a separate correction key.
   If the main HUD was explicitly closed, the next shortcut summons it first.
   The SYSTEM button raises a covered main panel before toggling it closed.
   Rejected or stalled animations settle to the requested visibility.

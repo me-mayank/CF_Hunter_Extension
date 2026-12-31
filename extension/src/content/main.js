@@ -1,6 +1,8 @@
 import { startSubmissionTracker } from './submissionTracker.js';
 import { detectPage, PAGE_TYPES } from './pageDetector.js';
 import { initHUD } from './hud/hudRoot.js';
+import { initializeWorkspaceVisibility } from './hud/floatingWindow.js';
+import { initializeWorkspaceStorage } from '../storage/workspaceState.js';
 import { registerWorkspaceShortcut } from './hud/workspaceShortcut.js';
 import { HunterAnalysis } from './components/HunterAnalysis.js';
 import { MonsterAnalysis } from './components/MonsterAnalysis.js';
@@ -12,13 +14,13 @@ import { scrapeProblem } from './scrapers/problemScraper.js';
 import { extractContestIdFromUrl, fetchContestInfo } from '../api/contestApiClient.js';
 import { getCachedProfile, setCachedProfile } from '../storage/profileCache.js';
 import { startRegistrationStream } from './sse/registrationStream.js';
-import { checkMilestones, registerProjectionPreviews, registerArchitectNote } from './hud/systemWindows.js';
+import { checkMilestones, registerProjectionPreviews, registerArchitectNote, restoreSavedWindows } from './hud/systemWindows.js';
 import { analyzeMonster } from '../runtime/monsterAnalysis.js';
 import { analyzeGate } from '../runtime/gateAnalysis.js';
 import { evaluateHunterProfile, evaluateMonsterThreat } from '../runtime/systemAssessment.js';
 import { evaluateRelativeHunter } from '../runtime/hunterComparison.js';
 import { translateRank, formatNumber, translateTag } from '../shared/terminology.js';
-import { STAT_ICONS, getRecommendedStrategy, getMonsterName, getHunterRecommendation, HUNTER_CLASSES, HUNTER_TYPE_BY_SKILL, getSelfRecommendation } from '../shared/constants.js';
+import { STAT_ICONS, getRecommendedStrategy, getMonsterName, getHunterRecommendation, HUNTER_CLASSES, HUNTER_TYPE_BY_SKILL, getSelfRecommendation, getBackendMode } from '../shared/constants.js';
 import { countUp, typeText } from './hud/animations.js';
 import { runBootSequence } from './hud/bootSequence.js';
 import { initIdleGlitch } from './hud/idleGlitch.js';
@@ -27,6 +29,12 @@ export async function main() {
     console.log("Hunter System: Main module loaded.");
     const pageType = detectPage(window.location.href);
     
+    // Read only local browser state; no backend request is needed to revive
+    // the workspace. Scope snapshots to the signed-in hunter and engine mode.
+    let mode;
+    try { mode = await getBackendMode(); } catch {}
+    const handle = scrapeLoggedInHandle()?.toLowerCase() || 'guest';
+    initializeWorkspaceVisibility(initializeWorkspaceStorage(mode ? mode + '/' + handle : null));
     registerWorkspaceShortcut();
     registerProjectionPreviews();
 
@@ -34,6 +42,7 @@ export async function main() {
     // A tracker failure must not disable the SYSTEM button or shortcut.
     const supported = [PAGE_TYPES.PROFILE, PAGE_TYPES.PROBLEM, PAGE_TYPES.CONTEST].includes(pageType);
     const hud = supported ? initHUD(pageType) : null;
+    restoreSavedWindows();
     registerArchitectNote();
     try { startSubmissionTracker(); }
     catch (error) { console.warn('Hunter System: submission tracker unavailable', error); }

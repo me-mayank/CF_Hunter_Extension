@@ -1,5 +1,6 @@
 import { chooseWindowPosition, clampPosition } from './windowLayout.js';
 import { projectionFrames, PROJECTION_OPEN_MS, PROJECTION_CLOSE_MS } from './projectionMotion.js';
+import { savedLayout, saveWorkspaceLayout, saveWorkspaceHidden } from '../../storage/workspaceState.js';
 
 let topLayer = 100000;
 const windows = new Map();
@@ -20,8 +21,28 @@ function place(panel, position) {
     panel.style.top = position.top + 'px';
 }
 
+function persistLayout(panel, entry = windows.get(panel)) {
+    if (!entry?.workspaceId || (!entry.open && panel !== mainPanel)) return;
+    saveWorkspaceLayout(entry.workspaceId, {
+        left: parseFloat(panel.style.left), top: parseFloat(panel.style.top),
+        z: Number(panel.style.zIndex), pinned: entry.pinned
+    });
+}
+
+// Called before any panels mount, including when a tab reloads while hidden.
+export function initializeWorkspaceVisibility({ hidden = false, maxZ = 0 } = {}) {
+    workspaceHidden = hidden === true;
+    topLayer = Math.max(topLayer, maxZ);
+}
+
+function setWorkspaceHidden(hidden) {
+    workspaceHidden = hidden;
+    saveWorkspaceHidden(hidden);
+}
+
 export function bringForward(panel) {
     panel.style.zIndex = String(++topLayer);
+    persistLayout(panel);
 }
 
 export function positionWindow(panel) {
@@ -67,6 +88,7 @@ function syncVisibility(panel, entry) {
         // Preserve dragged positions unless the viewport now makes them invalid.
         const rect = rectOf(panel);
         place(panel, clampPosition(rect, rect, viewport()));
+        persistLayout(panel, entry);
         panel.style.visibility = 'visible';
     }
     // During the closing animation only this projection stops receiving input.
@@ -98,7 +120,7 @@ export function toggleMainWindow(panel) {
     if (!windows.has(panel)) return Promise.resolve();
     if (workspaceHidden || !isWindowOpen(panel)) {
         bringForward(panel);
-        workspaceHidden = false;
+        setWorkspaceHidden(false);
         const opening = setWindowOpen(panel, true);
         return Promise.all([opening, syncWorkspace()]);
     }
@@ -122,7 +144,7 @@ function syncWorkspace() {
 }
 
 export function restoreWorkspace() {
-    workspaceHidden = false;
+    setWorkspaceHidden(false);
     return syncWorkspace();
 }
 
@@ -130,14 +152,14 @@ export function toggleWorkspace() {
     // A dismissed main HUD otherwise cannot be summoned with the shortcut
     // while a secondary XP/info window remains open.
     if (mainPanel && !isWindowOpen(mainPanel)) {
-        workspaceHidden = false;
+        setWorkspaceHidden(false);
         bringForward(mainPanel);
         const opening = setWindowOpen(mainPanel, true);
         return Promise.all([opening, syncWorkspace()]);
     }
     if (workspaceHidden) return restoreWorkspace();
     if ([...windows.values()].some(entry => entry.open)) {
-        workspaceHidden = true;
+        setWorkspaceHidden(true);
         return syncWorkspace();
     }
     return mainPanel ? setWindowOpen(mainPanel, true) : Promise.resolve();
@@ -155,10 +177,11 @@ export function replayWindow(panel) {
     return entry.finished;
 }
 
-export function registerWindow(panel, { main = false, positioned = false, open = true, onOpenChange, onVisibilityChange } = {}) {
+export function registerWindow(panel, { main = false, positioned = false, open = true, onOpenChange, onVisibilityChange, workspaceId } = {}) {
     const previous = windows.get(panel);
     if (previous) return previous.finished;
-    const entry = { pinned: positioned, open, shown: false, transition: 0,
+    const saved = workspaceId && savedLayout(workspaceId);
+    const entry = { pinned: saved?.pinned ?? positioned, workspaceId, open, shown: false, transition: 0,
         finished: Promise.resolve(), onOpenChange, onVisibilityChange };
     windows.set(panel, entry);
     if (main) mainPanel = panel;
@@ -167,13 +190,22 @@ export function registerWindow(panel, { main = false, positioned = false, open =
     panel.style.visibility = 'hidden';
     panel.inert = true;
     panel.setAttribute('aria-hidden', 'true');
-    if (!positioned) positionWindow(panel);
+    if (saved) {
+        place(panel, clampPosition(saved, rectOf(panel), viewport()));
+        panel.style.zIndex = String(saved.z);
+        topLayer = Math.max(topLayer, saved.z);
+    } else {
+        if (!positioned) positionWindow(panel);
+        bringForward(panel);
+    }
+    persistLayout(panel, entry);
     if (typeof ResizeObserver !== 'undefined') {
         sizeObserver ||= new ResizeObserver(entries => {
             for (const { target } of entries) {
                 if (!occupiesSpace(target)) continue;
                 const rect = rectOf(target);
                 place(target, clampPosition(rect, rect, viewport()));
+                persistLayout(target);
             }
         });
         sizeObserver.observe(panel);
@@ -189,6 +221,7 @@ export function registerWindow(panel, { main = false, positioned = false, open =
                 } else {
                     positionWindow(other);
                 }
+                persistLayout(other, state);
             }
         });
     }
@@ -271,6 +304,7 @@ export function enableDragging(panel, grip, onMove, onDrop) {
             if (moved) {
                 const entry = windows.get(panel);
                 if (entry) entry.pinned = true;
+                persistLayout(panel, entry);
                 onDrop?.();
             }
         };

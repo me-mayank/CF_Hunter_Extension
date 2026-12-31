@@ -322,15 +322,15 @@ export class HunterAnalysis {
                 e.stopPropagation();
                 const type = btn.getAttribute('data-info');
                 if (type === 'level') {
-                    showSystemInfo("HUNTER LEVEL", "Your Hunter Level is a comprehensive measure of your overall experience and endurance. It is an evenly balanced aggregate of:<br><br>◆ <b>20% Rating</b><br>◆ <b>20% Combat Proficiency</b> (Total Solves)<br>◆ <b>20% Contest Experience</b><br>◆ <b>20% Problem Diversity</b> (up to 10 unique solves per difficulty bucket)<br>◆ <b>20% Active Days</b><br><br>Verified first solves add a gradual progression bonus. Whole levels are earned only by crossing the next threshold.");
+                    showSystemInfo("HUNTER LEVEL");
                 } else if (type === 'mana') {
-                    showSystemInfo("MANA POWER", "Mana Power is your raw combat potential. Rather than just Codeforces Rating, it is a weighted aggregate of your overall capabilities:<br><br>◆ <b>35% Rating</b><br>◆ <b>25% Combat Proficiency</b> (Total Solves)<br>◆ <b>15% Contest Experience</b><br>◆ <b>15% Problem Diversity</b><br>◆ <b>10% Active Days</b><br><br>Verified first solves add a progression bonus. Peak Mana uses your peak Codeforces rating.");
+                    showSystemInfo("MANA POWER");
                 } else if (type === 'rank') {
-                    showSystemInfo("HUNTER RANK", "Rank represents your standing, mapped directly from your Codeforces Rating:<br><br>◆ <b>E-Rank</b>: < 1200 (Newbie)<br>◆ <b>D-Rank</b>: 1200 - 1399 (Pupil)<br>◆ <b>C-Rank</b>: 1400 - 1599 (Specialist)<br>◆ <b>B-Rank</b>: 1600 - 1899 (Expert)<br>◆ <b>A-Rank</b>: 1900 - 2099 (Candidate Master)<br>◆ <b>S-Rank</b>: 2100 - 2399 (Master)<br>◆ <b>National Level</b>: 2400+ (Grandmaster+)");
+                    showSystemInfo("HUNTER RANK");
                 } else if (type === 'type') {
-                    showSystemInfo("HUNTER CLASS", "Your Hunter Class is derived from your Primary Affinity:<br><br>◆ <b>STRENGTH</b> → Fighter-Type<br>◆ <b>MAGIC</b> → Mage-Type<br>◆ <b>AGILITY</b> → Assassin-Type<br>◆ <b>STRATEGY</b> → Commander-Type<br>◆ <b>PERCEPTION</b> → Ranger-Type<br>◆ <b>INTELLIGENCE</b> → Scholar-Type");
+                    showSystemInfo("HUNTER CLASS");
                 } else if (type === 'affinity') {
-                    showSystemInfo("PRIMARY AFFINITY", "The System categorizes Codeforces tags into Combat Specialties:<br><br>◆ <b>STRENGTH</b>: implementation, brute force, constructive algorithms, math<br>◆ <b>MAGIC</b>: dp, graphs, trees, math<br>◆ <b>AGILITY</b>: greedy, sortings, two pointers, binary search<br>◆ <b>STRATEGY</b>: data structures, divide and conquer, geometry, strings<br>◆ <b>PERCEPTION</b>: dfs and similar, shortest paths, dsu<br>◆ <b>INTELLIGENCE</b>: number theory, combinatorics, probabilities, bitmasks");
+                    showSystemInfo("PRIMARY AFFINITY");
                 }
             });
         });

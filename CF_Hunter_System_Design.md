@@ -22,7 +22,7 @@ and OpenAPI specification are the authoritative backend details.
 ```text
 Codeforces DOM ── content script ── SYSTEM projections (isolated Shadow DOM)
        │                │                  ↑
-       │                ├─ tab sessionStorage (intent backup, reward preview)
+       │                ├─ tab sessionStorage (intent backup, reward preview, workspace)
        │                ├─ chrome.storage.local (cached Hunter profiles)
        │                └─ service worker ── REST ── Hunter Engine
        └─ local public API fallback          SSE       │
@@ -114,7 +114,7 @@ The backend is Node.js/Express with BullMQ/Redis, MongoDB Atlas, and SSE.
 | `src/content/sse/registrationStream.js` | Content-script-owned SSE stage updates and registration progress. |
 | `src/runtime/`, `src/shared/` | Pure threat, gate, comparison, reward calculations, game labels and environment settings. |
 | `src/storage/profileCache.js` | Mode-scoped cached profiles in Chrome local storage (15-minute TTL; stale values may render with refresh indication). |
-| `src/storage/rewardPreview.js`, `hudState.js` | Bounded problem estimates and main HUD state in tab-local sessionStorage. |
+| `src/storage/rewardPreview.js`, `hudState.js`, `workspaceState.js` | Tab-local problem estimates, main HUD state and reload-persistent workspace layout/visibility/notice descriptors. Shared XP receipt content stays in the existing Chrome-local submission registry. |
 | `src/content/components/`, `src/content/hud/` | Shared shell/typography; window layout, independent animations, visibility, and notifications. |
 | `src/popup/`, `options/` | Extension action popup and backend selection/dev previews. |
 

@@ -1,5 +1,6 @@
-import { bringForward, enableDragging, registerWindow, setWindowOpen, toggleMainWindow } from './floatingWindow.js';
+import { enableDragging, registerWindow, setWindowOpen, toggleMainWindow } from './floatingWindow.js';
 import { saveHUDState, loadHUDState } from '../../storage/hudState.js';
+import { rememberWorkspaceWindow } from '../../storage/workspaceState.js';
 import { SystemFrame } from '../components/SystemFrame.js';
 import { ensureSystemFont } from '../components/sharedStyles.js';
 
@@ -226,8 +227,10 @@ export function initHUD(pageType) {
     }
 
     shadow.appendChild(container);
+    rememberWorkspaceWindow({ id: 'main', kind: 'main' });
     registerWindow(container, {
         main: true,
+        workspaceId: 'main',
         positioned: true,
         open: !savedState.collapsed,
         onVisibilityChange: visible => onlineBadge.setAttribute('aria-expanded', String(visible)),
@@ -238,7 +241,6 @@ export function initHUD(pageType) {
     });
 
     // Make draggable via the overlay handle
-    bringForward(container);
     enableDragging(container, dragHandle, () => {
         triggerTempGlitch(content);
     }, () => {

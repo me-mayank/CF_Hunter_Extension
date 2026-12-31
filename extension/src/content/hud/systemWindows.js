@@ -5,15 +5,16 @@ import { SystemHeader } from '../components/SystemHeader.js';
 import { systemTokens, typography, ensureSystemFont } from '../components/sharedStyles.js';
 import { scrapeLoggedInHandle } from '../scrapers/profileScraper.js';
 import { getBackendMode, CF_VERDICT_MAPPING } from '../../shared/constants.js';
+import { getInfoDefinition, getInfoId } from './infoCatalog.js';
+import { workspaceRecords, rememberWorkspaceWindow, forgetWorkspaceWindow, rememberDismissedSubmission, wasSubmissionDismissed } from '../../storage/workspaceState.js';
 
 const notices = new Map();
-// Acknowledging a submission notice is final for the current document, even
-// if its authoritative receipt arrives after the closing animation.
+// Acknowledgement also survives a reload; a different correction key can still open.
 const dismissedSubmissions = new Set();
 const infoWindows = new Map();
 let nextNoticeId = 0;
 
-function makeWindow({ title, onClosed, info = false, wide = false }) {
+function makeWindow({ title, onClosed, info = false, wide = false, workspaceId }) {
     // Use the actual HUD shell, not a second approximation of its visual style.
     ensureSystemFont();
     const frame = new SystemFrame({ compact: true });
@@ -31,7 +32,7 @@ function makeWindow({ title, onClosed, info = false, wide = false }) {
     const close = async () => {
         if (closing) return;
         closing = true;
-        onClosed?.();
+        try { onClosed?.(); } catch { /* Dismiss the UI even if a worker is unavailable. */ }
         try { await setWindowOpen(panel, false); }
         catch { /* animation may be interrupted by navigation */ }
         finally { unregisterWindow(panel); panel.remove(); }
@@ -174,15 +175,15 @@ function makeWindow({ title, onClosed, info = false, wide = false }) {
         <div class="body ${info ? 'info' : 'notice'}"></div>
         <div class="window-footer"><button class="acknowledge" type="button">ACKNOWLEDGE</button></div>`;
     shadow.querySelector('.acknowledge').onclick = close;
-    let explanation = {
-        title: 'SYSTEM REWARD',
-        message: 'Only the first verified accepted solution earns XP. Its amount depends on the difficulty relative to your rating at submission. XP contributes to Hunter Level and Mana Power; it is not a permanent displayed stat.'
-    };
+    let explanation = getInfoDefinition('SYSTEM REWARD');
     const header = new SystemHeader(title, {
         onClose: close,
         onInfo: info ? undefined : () => showSystemInfo(explanation.title, explanation.message)
     });
-    const setExplanation = value => { if (value) explanation = value; };
+    const setExplanation = value => {
+        const definition = value && getInfoDefinition(getInfoId(value.title, value.message));
+        if (definition) explanation = definition;
+    };
     shadow.getElementById('header').appendChild(header.element);
     const content = shadow.querySelector('.body');
     if (!info) content.setAttribute('role', 'status');
@@ -195,7 +196,6 @@ function makeWindow({ title, onClosed, info = false, wide = false }) {
     // All chrome, traveling glow, purple glass, and corners come from SystemFrame.
     // Let each window be independently draggable and brought forward.
     document.body.appendChild(panel);
-    bringForward(panel);
     header.grip.style.cursor = 'grab';
     const glitch = () => {
         if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -210,7 +210,7 @@ function makeWindow({ title, onClosed, info = false, wide = false }) {
         return opening;
     }
     function open() {
-        opening = registerWindow(panel);
+        opening = registerWindow(panel, { workspaceId });
         return opening;
     }
     return {
@@ -247,33 +247,61 @@ function updateNotice(window, title, message, { color, xp, detail, explanation }
 }
 
 export function showSystemWindow(title, message, options = {}) {
-    const key = options.key ?? 'notice-' + ++nextNoticeId;
-    if (dismissedSubmissions.has(key)) return null;
+    const key = options.key ?? 'notice-' + (globalThis.crypto?.randomUUID?.() || (Date.now() + '-' + ++nextNoticeId));
+    if (dismissedSubmissions.has(key) || wasSubmissionDismissed(key)) return null;
+    const workspaceId = 'notice:' + key;
     let window = notices.get(key);
     const isNew = !window;
     if (isNew) {
         window = makeWindow({
-            title: 'SYSTEM ALERT',
+            title: 'SYSTEM ALERT', workspaceId,
             onClosed: () => {
                 notices.delete(key);
-                if (window.submissionNotice) dismissedSubmissions.add(key);
+                if (window.submissionNotice) {
+                    dismissedSubmissions.add(key);
+                    rememberDismissedSubmission(key);
+                }
+                forgetWorkspaceWindow(workspaceId);
                 window.onAcknowledge?.();
             }
         });
         notices.set(key, window);
     }
     window.submissionNotice ||= options.submissionNotice === true;
+    window.sharedNotice ||= options.sharedNotice === true;
+    if (options.explanation) window.explanationId = getInfoId(options.explanation.title, options.explanation.message);
     if (options.onAcknowledge) window.onAcknowledge = options.onAcknowledge;
+    rememberWorkspaceWindow(window.sharedNotice
+        ? { id: workspaceId, kind: 'shared', key }
+        : { id: workspaceId, kind: 'notice', key, title, message, detail: options.detail,
+            xp: options.xp, color: options.color, explanationId: window.explanationId, submissionNotice: window.submissionNotice });
     updateNotice(window, title, message, options);
     if (isNew) window.open();
     return window;
 }
 
 export function dismissSystemWindow(key) {
+    // Another tab may acknowledge while this document has not rendered the
+    // notice yet. Remove the layout and suppress a racing stale delivery too.
+    dismissedSubmissions.add(key);
+    rememberDismissedSubmission(key);
+    forgetWorkspaceWindow('notice:' + key);
     const window = notices.get(key);
     if (!window) return;
     window.onAcknowledge = null;
     window.close();
+}
+
+// A successful registry read proves that a saved, undisplayed shared layout
+// without a matching receipt is stale. Do not touch windows already delivered
+// by a foreground message while the read was in flight.
+export function reconcileSharedLayouts(keys) {
+    const present = new Set(keys);
+    for (const record of workspaceRecords()) {
+        if (record.kind === 'shared' && !present.has(record.key) && !notices.has(record.key)) {
+            forgetWorkspaceWindow(record.id);
+        }
+    }
 }
 
 export function getMilestones(oldProfile, newProfile) {
@@ -290,20 +318,14 @@ export function getMilestones(oldProfile, newProfile) {
         milestones.push({
             title: 'LEVEL UP',
             message: 'Hunter Level ' + oldLevel + ' → ' + newLevel,
-            options: { color: 'var(--sys-color-level)', explanation: {
-                title: 'HUNTER LEVEL',
-                message: 'Whole levels are earned when accumulated progression crosses the next threshold. Verified first solves contribute gradually alongside rating, combat experience, diversity and active days.'
-            } }
+            options: { color: 'var(--sys-color-level)', explanation: getInfoDefinition('LEVEL_REWARD') }
         });
     }
     const oldRank = translateRank(oldProfile.hunterRank?.rating);
     const newRank = translateRank(newProfile.hunterRank?.rating);
     if (Number.isFinite(oldRank.tier) && newRank.tier > oldRank.tier) {
         milestones.push({ title: 'HUNTER PROMOTION', message: 'Rank upgraded to ' + newRank.label.toUpperCase() + '!',
-            options: { color: 'var(--sys-color-level)', explanation: {
-                title: 'HUNTER RANK',
-                message: 'Your Hunter Rank advances when your Codeforces rating crosses a Hunter Rank tier.'
-            } } });
+            options: { color: 'var(--sys-color-level)', explanation: getInfoDefinition('RANK_REWARD') } });
     }
     return milestones;
 }
@@ -316,47 +338,57 @@ export function checkMilestones(oldProfile, newProfile) {
     }
 }
 
-export function showSystemInfo(title, message, { wide = false, reveal = false } = {}) {
+export function showSystemInfo(title, message, { wide, reveal = false, infoId = getInfoId(title, message) } = {}) {
+    const definition = getInfoDefinition(infoId);
     if (reveal) restoreWorkspace();
     const existing = infoWindows.get(title);
     if (existing) {
         bringForward(existing.panel);
         return existing;
     }
+    const workspaceId = 'info:' + title;
     const window = makeWindow({
         title,
         info: true,
-        wide,
-        onClosed: () => infoWindows.delete(title)
+        wide: wide ?? definition?.wide ?? false,
+        workspaceId,
+        onClosed: () => {
+            infoWindows.delete(title);
+            forgetWorkspaceWindow(workspaceId);
+        }
     });
-    // These descriptions are authored by the extension, never API/user HTML.
-    window.content.innerHTML = message;
+    // Rich HTML is authored only by the extension; storage holds a catalog ID,
+    // not markup that the host page could tamper with.
+    window.content.innerHTML = message ?? definition?.message ?? '';
+    if (definition) rememberWorkspaceWindow({ id: workspaceId, kind: 'info', infoId });
     infoWindows.set(title, window);
     window.open();
     return window;
 }
 
+export function restoreSavedWindows() {
+    const restored = [];
+    for (const record of workspaceRecords()) {
+        if (record.kind === 'info') {
+            const definition = getInfoDefinition(record.infoId);
+            if (definition && record.id === 'info:' + definition.title) {
+                restored.push(showSystemInfo(definition.title, undefined, { infoId: record.infoId }));
+            } else forgetWorkspaceWindow(record.id);
+        } else if (record.kind === 'notice') {
+            const projection = showSystemWindow(record.title, record.message, {
+                key: record.key, xp: record.xp, color: record.color, detail: record.detail,
+                explanation: getInfoDefinition(record.explanationId), submissionNotice: record.submissionNotice
+            });
+            if (projection) restored.push(projection);
+        }
+        // Shared rewards are restored by TRACKER_LIST, with fresh authoritative
+        // content, original layout and acknowledgement callbacks.
+    }
+    return restored;
+}
+
 export function showArchitectNote({ reveal = true } = {}) {
-    return showSystemInfo('FROM THE ARCHITECT', `
-        <div class="architect-note">
-            <p class="welcome">Welcome, Player.</p>
-            <p>I built CF Hunter System to make the journey of improving at competitive programming a little more rewarding. Every problem solved is a step forward.</p>
-            <p>The SYSTEM may be keeping score, but the real character development is happening on your side of the screen.</p>
-            <p>Keep solving, keep levelling up, and make the progress your own.</p>
-            <div class="architect-signature">
-                <div class="architect-name">Mayank Tripathi</div>
-                <div class="architect-links">
-                    <a href="https://www.linkedin.com/in/mayank-tripathi-ba4917327/" target="_blank" rel="noopener noreferrer">LinkedIn</a>
-                    <a href="https://github.com/me-mayank" target="_blank" rel="noopener noreferrer">GitHub</a>
-                    <a href="https://codeforces.com/profile/me_mayank20" target="_blank" rel="noopener noreferrer">Codeforces</a>
-                </div>
-                <a class="architect-support" href="https://pages.razorpay.com/SupportCFHunterSystemExtension" target="_blank" rel="noopener noreferrer">
-                    ◆ FUEL THE SYSTEM
-                    <span>Optional support via Razorpay</span>
-                </a>
-            </div>
-        </div>
-    `, { wide: true, reveal });
+    return showSystemInfo('FROM THE ARCHITECT', undefined, { reveal });
 }
 
 // The first visible Codeforces document after a fresh install consumes the
@@ -383,19 +415,7 @@ export function registerArchitectNote() {
 }
 
 export function showSkillsRequiredInfo() {
-    return showSystemInfo('SKILLS REQUIRED', `
-        <div class="skill-guide">
-            <p class="guide-lead">Codeforces tags map to these Hunter Combat Specialties.</p>
-            <dl class="skill-list">
-                <div class="skill-item"><dt>STRENGTH</dt><dd>Implementation, brute force, constructive algorithms, math</dd></div>
-                <div class="skill-item"><dt>MAGIC</dt><dd>DP, graphs, trees, math</dd></div>
-                <div class="skill-item"><dt>AGILITY</dt><dd>Greedy, sortings, two pointers, binary search</dd></div>
-                <div class="skill-item"><dt>STRATEGY</dt><dd>Data structures, divide and conquer, geometry, strings</dd></div>
-                <div class="skill-item"><dt>PERCEPTION</dt><dd>DFS and similar, shortest paths, DSU</dd></div>
-                <div class="skill-item"><dt>INTELLIGENCE</dt><dd>Number theory, combinatorics, probabilities, bitmasks</dd></div>
-            </dl>
-            <p class="guide-note">On the monster panel, <strong>solid</strong> borders match your affinities; <strong>dashed</strong> borders indicate untrained areas.</p>
-        </div>`);
+    return showSystemInfo('SKILLS REQUIRED');
 }
 
 // Developer previews exercise the real projection components, without creating
