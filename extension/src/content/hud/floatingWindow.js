@@ -28,7 +28,8 @@ function persistLayout(panel, entry = windows.get(panel)) {
     if (!entry?.workspaceId || (!entry.open && panel !== mainPanel)) return;
     saveWorkspaceLayout(entry.workspaceId, {
         left: parseFloat(panel.style.left), top: parseFloat(panel.style.top),
-        z: Number(panel.style.zIndex), pinned: entry.pinned
+        z: Number(panel.style.zIndex), pinned: entry.pinned,
+        alertVisible: entry.alertVisible
     });
 }
 
@@ -40,6 +41,9 @@ export function initializeWorkspaceVisibility({ hidden = false, maxZ = 0 } = {})
 
 function setWorkspaceHidden(hidden) {
     workspaceHidden = hidden;
+    // A deliberate workspace toggle takes precedence over a prior notification
+    // interrupt. A future, genuinely new verdict can still reveal itself.
+    for (const entry of windows.values()) entry.alertVisible = false;
     saveWorkspaceHidden(hidden);
 }
 
@@ -76,8 +80,10 @@ function applyVisibility(panel, visible) {
     panel.setAttribute('aria-hidden', String(!visible));
 }
 
+const shouldShow = entry => entry.open && (!workspaceHidden || entry.alertVisible);
+
 function syncVisibility(panel, entry) {
-    const target = entry.open && !workspaceHidden;
+    const target = shouldShow(entry);
     // A backgrounded browser can defer a timer despite the CSS timeline
     // having completed. Repair expired transitions before acting on input.
     finishExpiredAnimation(panel);
@@ -196,16 +202,17 @@ export function replayWindow(panel) {
     return entry.finished;
 }
 
-export function registerWindow(panel, { main = false, positioned = false, open = true, onOpenChange, onVisibilityChange, workspaceId } = {}) {
+export function registerWindow(panel, { main = false, positioned = false, open = true, onOpenChange, onVisibilityChange, workspaceId, forceAlert = false } = {}) {
     const previous = windows.get(panel);
     if (previous) return previous.finished;
     const saved = workspaceId && savedLayout(workspaceId);
     const entry = { pinned: saved?.pinned ?? positioned, workspaceId, open, shown: false, transition: 0,
+        alertVisible: workspaceHidden && (forceAlert || saved?.alertVisible === true),
         finished: Promise.resolve(), onOpenChange, onVisibilityChange };
     windows.set(panel, entry);
     if (main) mainPanel = panel;
-    // Visibility-hidden projections remain measurable. This lets new
-    // notifications arriving while hidden keep non-overlapping positions.
+    // Hidden projections remain measurable for non-overlapping placement
+    // when the full workspace is restored.
     applyVisibility(panel, false);
     if (saved) {
         place(panel, clampPosition(saved, rectOf(panel), viewport()));
@@ -290,7 +297,7 @@ export function recoverProjections(event) {
         else finishExpiredAnimation(panel);
         if (!animations.has(panel)) {
             panel.classList.remove(...transitionClasses);
-            applyVisibility(panel, entry.open && !workspaceHidden);
+            applyVisibility(panel, shouldShow(entry));
         }
     }
 }

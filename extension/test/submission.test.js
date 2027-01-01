@@ -419,6 +419,59 @@ test('late submission metadata fills the immediate AC window while the engine is
     } finally { page.cleanup(); }
 });
 
+test('a final API verdict triggers an immediate shared XP notice even when the Codeforces row remains queued', async () => {
+    const row = verdictRow(901, { code: 'IN_QUEUE', text: 'In queue' });
+    const time = Date.now();
+    const intent = { handle: 'mayank', id: 901, started: time, contest: '1', index: 'A1',
+        rating: 1600, rewardHint: { hunterRating: 1200 } };
+    const page = livePage({ rows: [row], intent });
+    globalThis.chrome.storage = { local: {} };
+    globalThis.chrome.runtime.onMessage = { addListener: jest.fn() };
+    globalThis.window.addEventListener = jest.fn();
+    const intervals = [];
+    const original = globalThis.setInterval;
+    const intervalSpy = jest.spyOn(globalThis, 'setInterval').mockImplementation((...args) => {
+        const timer = original(...args);
+        intervals.push(timer);
+        return timer;
+    });
+    let verify;
+    page.sendMessage.mockImplementation(req => {
+        switch (req.type) {
+            case 'TRACKER_LIST': return Promise.resolve({ intents: [], notices: [] });
+            case 'TRACKER_RECENT': return Promise.resolve([{ ...sample, id: 901, creationTimeSeconds: Math.floor(time / 1000) }]);
+            case 'TRACKER_PUBLISH': {
+                const listener = chrome.runtime.onMessage.addListener.mock.calls[0][0];
+                listener({ type: 'TRACKER_NOTICE', notice: { ...req.notice, handle: req.handle } });
+                return Promise.resolve(true);
+            }
+            case 'SYNC_SUBMISSION': return new Promise(resolve => { verify = resolve; });
+            case 'TRACKER_PROFILE': return Promise.resolve({ ok: true, data: fresh });
+            default: return Promise.resolve(true);
+        }
+    });
+    try {
+        startSubmissionTracker();
+        for (let i = 0; i < 4; i++) await flushTasks();
+        expect(row.state.code).toBe('IN_QUEUE');
+        expect(readVerdict(row)).toBeNull();
+        expect(showSystemWindow).toHaveBeenCalledWith(expect.stringContaining('MONSTER DEFEATED'), '+200 XP',
+            expect.objectContaining({ key: 'submission-901', xp: 200, submissionNotice: true, sharedNotice: true }));
+        expect(verify).toBeDefined();
+        verify({ ok: true, data: { status: 'VERIFIED', id: 901, xp: 180, verdict: 'OK' } });
+        await flushTasks();
+        expect(showSystemWindow).toHaveBeenLastCalledWith(expect.stringContaining('MONSTER DEFEATED'), '+180 XP',
+            expect.objectContaining({ key: 'submission-901', xp: 180, submissionNotice: true, sharedNotice: true }));
+        expect(page.sendMessage.mock.calls.filter(([req]) => req.type === 'TRACKER_RECENT')).toHaveLength(1);
+        expect(fetch).not.toHaveBeenCalled();
+    } finally {
+        for (const timer of intervals) clearInterval(timer);
+        intervalSpy.mockRestore();
+        page.cleanup();
+        delete globalThis.chrome.storage;
+    }
+});
+
 test('a different Codeforces page resumes four shared pending submissions and publishes all final notices', async () => {
     const page = livePage({ pathname: '/blog/entry/123' });
     const time = Date.now();
@@ -445,7 +498,13 @@ test('a different Codeforces page resumes four shared pending submissions and pu
     page.sendMessage.mockImplementation(async req => {
         if (req.type === 'TRACKER_LIST') return { intents, notices: [] };
         if (req.type === 'TRACKER_RECENT') return rows;
-        if (req.type === 'TRACKER_PUBLISH') { published.push(req.notice); return true; }
+        if (req.type === 'TRACKER_PUBLISH') {
+            published.push(req.notice);
+            chrome.runtime.onMessage.addListener.mock.calls[0][0]({
+                type: 'TRACKER_NOTICE', notice: { ...req.notice, handle: req.handle }
+            });
+            return true;
+        }
         if (req.type === 'TRACKER_PROFILE') return { ok: true, data: fresh };
         if (req.type === 'SYNC_SUBMISSION') {
             const verdict = rows.find(row => row.id === req.id).verdict;
@@ -458,6 +517,9 @@ test('a different Codeforces page resumes four shared pending submissions and pu
         for (let i = 0; i < 6; i++) await flushTasks();
         expect(new Set(published.map(n => n.key))).toEqual(new Set(['submission-21', 'submission-22', 'submission-23', 'submission-24']));
         expect(published.filter(n => n.phase === 'verdict' && n.options.xp === 200)).toHaveLength(3);
+        expect(new Set(showSystemWindow.mock.calls.map(([, , options]) => options.key)))
+            .toEqual(new Set(['submission-21', 'submission-22', 'submission-23', 'submission-24']));
+        expect(showSystemWindow.mock.calls.every(([, , options]) => options.submissionNotice && options.sharedNotice)).toBe(true);
         expect(page.sendMessage.mock.calls.filter(([req]) => req.type === 'TRACKER_FINISH')).toHaveLength(4);
         expect(fetch).not.toHaveBeenCalled();
     } finally {

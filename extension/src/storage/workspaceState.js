@@ -9,7 +9,8 @@ const validId = id => typeof id === 'string' && id.length > 0 && id.length <= 20
 const validLayout = value => {
     if (!isObject(value) || !Number.isFinite(value.left) || !Number.isFinite(value.top) ||
         !Number.isSafeInteger(value.z) || value.z < 0 || value.z > 2147483000) return undefined;
-    return { left: value.left, top: value.top, z: value.z, pinned: value.pinned === true };
+    return { left: value.left, top: value.top, z: value.z, pinned: value.pinned === true,
+        ...(value.alertVisible === true ? { alertVisible: true } : {}) };
 };
 
 function normalize(record) {
@@ -97,9 +98,18 @@ export function forgetWorkspaceWindow(id) {
 }
 
 export function saveWorkspaceHidden(hidden) {
-    if (!active || active.hidden === hidden) return;
+    if (!active) return;
+    let changed = active.hidden !== hidden;
     active.hidden = hidden;
-    flush();
+    // Also clear overrides for saved shared alerts that have not been
+    // reconstructed by the tracker yet (e.g. immediately after a reload).
+    for (const record of active.records.values()) {
+        if (record.layout?.alertVisible) {
+            delete record.layout.alertVisible;
+            changed = true;
+        }
+    }
+    if (changed) flush();
 }
 
 export function wasSubmissionDismissed(key) {

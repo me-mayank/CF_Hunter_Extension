@@ -203,7 +203,7 @@ test.each(['SYSTEM button', 'workspace shortcut'])('retrying an overdue opening 
     expect(jest.getTimerCount()).toBe(0);
 });
 
-test('notifications arriving while hidden wait for the workspace to be restored', async () => {
+test('ordinary projections arriving while hidden wait for the workspace to be restored', async () => {
     const main = mockPanel();
     await settle(registerWindow(main, { main: true, positioned: true }));
     await settle(toggleWorkspace());
@@ -218,6 +218,33 @@ test('notifications arriving while hidden wait for the workspace to be restored'
     expect(xp.style.visibility).toBe('visible');
     expect(visibility).toHaveBeenCalledWith(true);
     expect(xp.classes.size).toBe(0);
+});
+
+test('new verdict alerts interrupt a hidden or closing workspace without revealing its other windows', async () => {
+    const main = mockPanel();
+    const info = mockPanel();
+    await settle(registerWindow(main, { main: true, positioned: true }));
+    await settle(registerWindow(info));
+    const hiding = toggleWorkspace();
+    const alerts = Array.from({ length: 4 }, () => mockPanel());
+    const opening = alerts.map(panel => registerWindow(panel, { forceAlert: true }));
+    expect(alerts.every(panel => panel.classes.has('projection-opening'))).toBe(true);
+    await settle(Promise.all([hiding, ...opening]));
+    expect(isWorkspaceHidden()).toBe(true);
+    expect(isWindowVisible(main)).toBe(false);
+    expect(isWindowVisible(info)).toBe(false);
+    expect(alerts.every(panel => isWindowVisible(panel) && !panel.inert)).toBe(true);
+    recoverProjections({ type: 'focus' });
+    expect(alerts.every(panel => isWindowVisible(panel))).toBe(true);
+    await settle(toggleWorkspace());
+    expect(isWindowVisible(main)).toBe(true);
+    await settle(toggleWorkspace());
+    expect(alerts.every(panel => !isWindowVisible(panel))).toBe(true);
+    const next = mockPanel();
+    await settle(registerWindow(next, { forceAlert: true }));
+    expect(isWindowVisible(next)).toBe(true);
+    expect(isWindowVisible(main)).toBe(false);
+    expect(alerts.every(panel => !isWindowVisible(panel))).toBe(true);
 });
 
 test('a rapid second shortcut supersedes a closing transition without a stale completion hiding the restored window', async () => {
