@@ -220,6 +220,41 @@ test('shared reward retains only its layout and opens with latest registry recei
     expect(third.projections.showSystemWindow('MONSTER DEFEATED', 'Confirmed', { key: 'submission-42', sharedNotice: true, submissionNotice: true, xp: 50 })).toBeNull();
 });
 
+test('a newly detected verdict is visible over a hidden workspace, survives navigation and respects acknowledgement', async () => {
+    const first = await boot();
+    const info = first.projections.showSystemInfo('MANA POWER');
+    await first.floating.toggleWorkspace();
+    const options = { key: 'submission-900', sharedNotice: true, submissionNotice: true, xp: 84 };
+    const xp = first.projections.showSystemWindow('MONSTER DEFEATED', 'Estimated', options);
+    expect(first.floating.isWorkspaceHidden()).toBe(true);
+    expect(first.floating.isWindowVisible(xp.panel)).toBe(true);
+    expect(first.floating.isWindowVisible(first.hud.container)).toBe(false);
+    expect(first.floating.isWindowVisible(info.panel)).toBe(false);
+    expect(state(first.store).records.find(r => r.key === options.key).layout.alertVisible).toBe(true);
+    const original = position(xp.panel);
+    const next = await boot('production/hunter', { main: false, pageType: 'OTHER', url: 'https://codeforces.com/blog/entry/123' });
+    const confirmed = next.projections.showSystemWindow('MONSTER DEFEATED', 'Confirmed', { ...options, xp: 85 });
+    expect(next.floating.isWindowVisible(confirmed.panel)).toBe(true);
+    expect(next.floating.isWindowVisible(next.restored[0].panel)).toBe(false);
+    expect(position(confirmed.panel)).toEqual(original);
+    expect(confirmed.content.children.some(node => node.textContent === '+85 XP')).toBe(true);
+    // An explicit hide suppresses an already seen receipt, even after reload.
+    await next.floating.toggleWorkspace();
+    await next.floating.toggleWorkspace();
+    expect(state(next.store).records.find(r => r.key === options.key).layout.alertVisible).toBeUndefined();
+    const third = await boot('production/hunter', { main: false });
+    const hidden = third.projections.showSystemWindow('MONSTER DEFEATED', 'Confirmed', { ...options, xp: 85 });
+    expect(third.floating.isWindowVisible(hidden.panel)).toBe(false);
+    const ack = jest.fn();
+    const correctionOptions = { ...options, key: 'submission-900-correction', xp: 90, onAcknowledge: ack };
+    const correction = third.projections.showSystemWindow('XP CORRECTION', 'Adjusted', correctionOptions);
+    expect(third.floating.isWindowVisible(correction.panel)).toBe(true);
+    expect(third.floating.isWindowVisible(hidden.panel)).toBe(false);
+    await correction.close();
+    expect(ack).toHaveBeenCalledTimes(1);
+    expect(third.projections.showSystemWindow('XP CORRECTION', 'Adjusted', correctionOptions)).toBeNull();
+});
+
 test('ordinary info windows restore on unsupported pages in the same tab; signed-in account or backend changes clear snapshots', async () => {
     const first = await boot();
     first.projections.showSystemInfo('HUNTER LEVEL');

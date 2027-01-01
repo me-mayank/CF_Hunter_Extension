@@ -199,6 +199,12 @@ pageshow recover suspended transitions. No polling or engine work is added.
   when a secondary projection is still open; acknowledged secondary windows
   are never restored. The SYSTEM nav button restores or raises the main HUD
   before closing it, and animation failures settle to the requested state.
+- New submission verdict and XP alerts bypass workspace-hidden state without
+  summoning unrelated projections, including when the existing API fallback
+  detects a final verdict before Codeforces updates the page. Per-alert
+  visibility is retained in tab-session layout; an explicit workspace hide
+  suppresses already-seen alerts, and acknowledgement prevents duplicate
+  reopens. No additional API polling or backend work is required.
 - The responsive **FROM THE ARCHITECT** header button opens a single,
   independently draggable wide SYSTEM panel with Mayank Tripathi's LinkedIn,
   GitHub and Codeforces profile links. Fresh installs automatically show it on

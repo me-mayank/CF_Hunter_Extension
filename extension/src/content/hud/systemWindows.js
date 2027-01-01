@@ -22,7 +22,7 @@ const infoWindows = new Map();
 let nextNoticeId = 0;
 let reminderWindow = null;
 
-function makeWindow({ title, onClosed, onVisibilityChange, info = false, wide = false, workspaceId, footerLabel = 'ACKNOWLEDGE' }) {
+function makeWindow({ title, onClosed, onVisibilityChange, info = false, wide = false, workspaceId, footerLabel = 'ACKNOWLEDGE', forceAlert = false }) {
     const quest = workspaceId === 'daily-quest';
     // Use the actual HUD shell, not a second approximation of its visual style.
     ensureSystemFont();
@@ -287,7 +287,7 @@ function makeWindow({ title, onClosed, onVisibilityChange, info = false, wide = 
         return opening;
     }
     function open() {
-        opening = registerWindow(panel, { workspaceId, onVisibilityChange });
+        opening = registerWindow(panel, { workspaceId, onVisibilityChange, forceAlert });
         return opening;
     }
     return {
@@ -330,8 +330,13 @@ export function showSystemWindow(title, message, options = {}) {
     let window = notices.get(key);
     const isNew = !window;
     if (isNew) {
+        // Only an unseen real submission notice interrupts a hidden workspace.
+        // Registry replays and updates keep the existing visibility/position;
+        // an outstanding force-open alert restores its saved visibility.
+        const forceAlert = options.submissionNotice === true &&
+            !workspaceRecords().some(record => record.id === workspaceId);
         window = makeWindow({
-            title: 'SYSTEM ALERT', workspaceId,
+            title: 'SYSTEM ALERT', workspaceId, forceAlert,
             onClosed: () => {
                 notices.delete(key);
                 if (window.submissionNotice) {

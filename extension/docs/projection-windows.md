@@ -88,9 +88,16 @@ information and reward projections. No polling or server work is added.
   XP is not a permanent visible stat. All SYSTEM notifications, including
   failed verdicts, pending/confirmed rewards, level-up and synchronization
   messages, remain open until ACKNOWLEDGE or ×. There is no expiry timer. A full page unload removes the DOM, but the tab-session workspace rebuilds open layouts and the Chrome-local registry restores unacknowledged submission notices.
-  Hiding/restoring the workspace preserves them. An acknowledged submission
-  notice is not recreated by matching verification, though
-  profile synchronization still completes.
+  A newly detected submission verdict or reward forces its own SYSTEM ALERT
+  open on the active Codeforces page, even while the workspace is hidden; the
+  main HUD, Daily Quest and information windows stay hidden. This also applies
+  to verdicts detected by the existing API fallback when Codeforces' visible
+  submission row remains queued. An unacknowledged alert retains its visibility,
+  layout and stable receipt key across same-tab navigation. An explicit
+  workspace hide suppresses already-seen alerts until restored; new verdicts
+  can still interrupt it. An acknowledged submission notice is not recreated by
+  matching verification, though profile synchronization still completes. The
+  visibility override adds no backend or Codeforces API requests.
 - The development Options page has actual component previews; these do not change
   the persisted profile or contact the engine. Preview Skills Required opens the real
   skill-guide component; Replay opening restarts its projection animation.
